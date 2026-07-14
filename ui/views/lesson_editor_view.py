@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from database.repositories.lesson_repository import LessonRepository
 from models.lesson import BlockType, ContentBlock, Lesson
 from ui.widgets.block_widgets import BLOCK_ICONS, BLOCK_LABELS, BlockListWidget, BlockWidget
+from ui.widgets.toast import notify
 
 
 class LessonEditorView(QWidget):
@@ -86,6 +87,7 @@ class LessonEditorView(QWidget):
         self.lesson.description = self.description_input.toPlainText()
         self._sync_block_order()
         self.lesson_repo.replace(self.lesson)
+        notify(f"Lección «{self.lesson.title}» guardada", "success")
 
     # --- Bloques ---
 

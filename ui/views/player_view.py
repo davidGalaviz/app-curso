@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from bson import ObjectId
 
 from database.repositories.lesson_repository import LessonRepository
 from database.repositories.quiz_repository import QuizRepository
@@ -30,6 +29,7 @@ from services.progress_service import ProgressService
 from services.quiz_service import QuizService
 from ui.widgets.pdf_viewer_widget import PdfViewerWidget
 from ui.widgets.quiz_widgets import QuestionAnswerWidget
+from ui.widgets.toast import notify
 from ui.widgets.tree_explorer import CourseTreeExplorer
 from ui.widgets.video_player_widget import VideoPlayerWidget
 from utils.helpers import apply_shadow
@@ -77,7 +77,7 @@ class LessonPlayerWidget(QWidget):
         wrapper.addWidget(scroll, 1)
         outer.addLayout(wrapper)
 
-    def load_lesson(self, course_id: ObjectId, lesson: Lesson) -> None:
+    def load_lesson(self, course_id: str, lesson: Lesson) -> None:
         self._flush_time_spent()
         self.course_id = course_id
         self.lesson = lesson
@@ -210,7 +210,7 @@ class LessonPlayerWidget(QWidget):
         if not self.lesson:
             return
         self.progress_service.mark_lesson_completed(self.course_id, self.lesson.id, True)
-        QMessageBox.information(self, "Progreso guardado", "Lección marcada como completada.")
+        notify("Lección marcada como completada", "success")
 
     def _flush_time_spent(self) -> None:
         if self.lesson and self._session_start:
@@ -256,7 +256,7 @@ class QuizPlayerWidget(QWidget):
         self.result_label.setObjectName("CardSubtitle")
         layout.addWidget(self.result_label)
 
-    def load_quiz(self, course_id: ObjectId, quiz) -> None:
+    def load_quiz(self, course_id: str, quiz) -> None:
         self.course_id = course_id
         self.quiz = quiz
         self.title_label.setText(quiz.title)
@@ -285,6 +285,10 @@ class QuizPlayerWidget(QWidget):
         self.result_label.setText(
             f"{status} · Puntaje: {result.score_percent}% "
             f"({result.correct_count}/{result.total_count} correctas)"
+        )
+        notify(
+            f"Quiz enviado · {result.score_percent}%",
+            "success" if result.passed else "warning",
         )
 
 
@@ -340,14 +344,14 @@ class PlayerView(QWidget):
         roots = self.course_service.build_tree(course.id)
         self.tree.load_course(course.id, roots)
 
-    def _open_lesson(self, lesson_id: ObjectId) -> None:
+    def _open_lesson(self, lesson_id: str) -> None:
         lesson = self.lesson_repo.find_by_id(lesson_id)
         if lesson:
             self.lesson_player.load_lesson(self.current_course.id, lesson)
             self.stack.setCurrentWidget(self.lesson_player)
             self.course_service.recalculate_course_progress(self.current_course.id)
 
-    def _open_quiz(self, quiz_id: ObjectId) -> None:
+    def _open_quiz(self, quiz_id: str) -> None:
         quiz = self.quiz_repo.find_by_id(quiz_id)
         if quiz:
             self.quiz_player.load_quiz(self.current_course.id, quiz)

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from bson import ObjectId
 
 from database.repositories.base_repository import BaseRepository
 from models.lesson import Lesson
@@ -17,15 +16,15 @@ class LessonRepository(BaseRepository[Lesson]):
     def _to_document(self, model: Lesson) -> dict[str, Any]:
         return model.to_dict()
 
-    def get_by_section(self, section_id: ObjectId) -> list[Lesson]:
+    def get_by_section(self, section_id: str) -> list[Lesson]:
         return self.find_many({"section_id": section_id}, sort=[("order", 1)])
 
-    def get_by_course(self, course_id: ObjectId) -> list[Lesson]:
+    def get_by_course(self, course_id: str) -> list[Lesson]:
         return self.find_many({"course_id": course_id}, sort=[("order", 1)])
 
-    def delete_by_section_ids(self, section_ids: list[ObjectId]) -> None:
+    def delete_by_section_ids(self, section_ids: list[str]) -> None:
         self.collection.delete_many({"section_id": {"$in": section_ids}})
 
-    def next_order(self, section_id: ObjectId) -> int:
+    def next_order(self, section_id: str) -> int:
         siblings = self.get_by_section(section_id)
         return (max((l.order for l in siblings), default=-1)) + 1

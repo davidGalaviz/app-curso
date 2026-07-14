@@ -4,8 +4,6 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from bson import ObjectId
-
 
 @dataclass
 class Section:
@@ -21,11 +19,11 @@ class Section:
     intercalarlos libremente (ej: lección, quiz, lección).
     """
 
-    course_id: ObjectId
+    course_id: str
     title: str
-    parent_id: Optional[ObjectId] = None
+    parent_id: Optional[str] = None
     order: int = 0
-    id: Optional[ObjectId] = None
+    id: Optional[str] = None
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 

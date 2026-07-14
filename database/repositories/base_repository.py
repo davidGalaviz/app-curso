@@ -2,10 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Generic, Optional, TypeVar
 
-from bson import ObjectId
-from pymongo.collection import Collection
-
 from database.connection import get_database
+from database.json_store import Collection
 
 T = TypeVar("T")
 
@@ -31,13 +29,13 @@ class BaseRepository(Generic[T]):
     def _to_document(self, model: T) -> dict[str, Any]:
         raise NotImplementedError
 
-    def insert(self, model: T) -> ObjectId:
+    def insert(self, model: T) -> str:
         document = self._to_document(model)
         document.pop("_id", None)
         result = self.collection.insert_one(document)
         return result.inserted_id
 
-    def update(self, item_id: ObjectId, updates: dict[str, Any]) -> bool:
+    def update(self, item_id: str, updates: dict[str, Any]) -> bool:
         result = self.collection.update_one({"_id": item_id}, {"$set": updates})
         return result.modified_count > 0
 
@@ -49,11 +47,11 @@ class BaseRepository(Generic[T]):
         result = self.collection.replace_one({"_id": item_id}, document)
         return result.modified_count > 0
 
-    def delete(self, item_id: ObjectId) -> bool:
+    def delete(self, item_id: str) -> bool:
         result = self.collection.delete_one({"_id": item_id})
         return result.deleted_count > 0
 
-    def find_by_id(self, item_id: ObjectId) -> Optional[T]:
+    def find_by_id(self, item_id: str) -> Optional[T]:
         document = self.collection.find_one({"_id": item_id})
         return self._to_model(document) if document else None
 

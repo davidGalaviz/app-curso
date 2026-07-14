@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
-from bson import ObjectId
 
 from database.repositories.course_repository import CourseRepository
 from database.repositories.lesson_repository import LessonRepository
@@ -42,13 +41,13 @@ class CourseService:
 
     # --- Cursos ---
 
-    def create_course(self, course: Course) -> ObjectId:
+    def create_course(self, course: Course) -> str:
         return self.course_repo.insert(course)
 
     def update_course(self, course: Course) -> bool:
         return self.course_repo.replace(course)
 
-    def delete_course(self, course_id: ObjectId) -> None:
+    def delete_course(self, course_id: str) -> None:
         section_ids = [s.id for s in self.section_repo.get_all_for_course(course_id)]
         self.lesson_repo.delete_by_section_ids(section_ids)
         self.quiz_repo.delete_by_section_ids(section_ids)
@@ -61,12 +60,12 @@ class CourseService:
 
     # --- Árbol jerárquico ---
 
-    def build_tree(self, course_id: ObjectId) -> list[TreeNode]:
+    def build_tree(self, course_id: str) -> list[TreeNode]:
         sections = self.section_repo.get_all_for_course(course_id)
         lessons = self.lesson_repo.get_by_course(course_id)
         quizzes = self.quiz_repo.get_by_course(course_id)
 
-        nodes_by_id: dict[ObjectId, TreeNode] = {s.id: TreeNode(section=s) for s in sections}
+        nodes_by_id: dict[str, TreeNode] = {s.id: TreeNode(section=s) for s in sections}
 
         for lesson in lessons:
             node = nodes_by_id.get(lesson.section_id)
@@ -102,22 +101,22 @@ class CourseService:
 
     # --- Estructura ---
 
-    def add_section(self, course_id: ObjectId, parent_id: Optional[ObjectId], title: str) -> ObjectId:
+    def add_section(self, course_id: str, parent_id: Optional[str], title: str) -> str:
         order = self.section_repo.next_order(course_id, parent_id)
         section = Section(course_id=course_id, parent_id=parent_id, title=title, order=order)
         return self.section_repo.insert(section)
 
-    def add_lesson(self, course_id: ObjectId, section_id: ObjectId, title: str) -> ObjectId:
+    def add_lesson(self, course_id: str, section_id: str, title: str) -> str:
         order = self.lesson_repo.next_order(section_id)
         lesson = Lesson(course_id=course_id, section_id=section_id, title=title, order=order)
         return self.lesson_repo.insert(lesson)
 
-    def add_quiz(self, course_id: ObjectId, section_id: ObjectId, title: str) -> ObjectId:
+    def add_quiz(self, course_id: str, section_id: str, title: str) -> str:
         order = self.quiz_repo.next_order(section_id)
         quiz = Quiz(course_id=course_id, section_id=section_id, title=title, order=order)
         return self.quiz_repo.insert(quiz)
 
-    def delete_section(self, course_id: ObjectId, section_id: ObjectId) -> None:
+    def delete_section(self, course_id: str, section_id: str) -> None:
         """Borra una sección y toda su subestructura (recursivo, sin límite de profundidad)."""
         descendant_ids = self.section_repo.get_descendant_ids(course_id, section_id)
         all_ids = [section_id, *descendant_ids]
@@ -125,7 +124,7 @@ class CourseService:
         self.quiz_repo.delete_by_section_ids(all_ids)
         self.section_repo.collection.delete_many({"_id": {"$in": all_ids}})
 
-    def duplicate_lesson(self, lesson: Lesson) -> ObjectId:
+    def duplicate_lesson(self, lesson: Lesson) -> str:
         new_order = self.lesson_repo.next_order(lesson.section_id)
         duplicate = Lesson(
             course_id=lesson.course_id,
@@ -139,7 +138,7 @@ class CourseService:
 
     # --- Progreso agregado ---
 
-    def recalculate_course_progress(self, course_id: ObjectId) -> float:
+    def recalculate_course_progress(self, course_id: str) -> float:
         lessons = self.lesson_repo.get_by_course(course_id)
         quizzes = self.quiz_repo.get_by_course(course_id)
         total_items = len(lessons) + len(quizzes)

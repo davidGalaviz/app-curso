@@ -57,7 +57,7 @@ class MediaService:
     @staticmethod
     def build_reference(path: str) -> dict:
         """
-        Construye el diccionario mínimo que se guarda en Mongo para
+        Construye el diccionario mínimo que se guarda en el archivo JSON para
         cualquier recurso: solo ruta absoluta y nombre de archivo.
         """
         return {

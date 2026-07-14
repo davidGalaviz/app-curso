@@ -6,8 +6,6 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Optional
 
-from bson import ObjectId
-
 
 class QuestionType(str, Enum):
     SINGLE_CHOICE = "single_choice"
@@ -97,13 +95,13 @@ class QuizSettings:
 
 @dataclass
 class Quiz:
-    course_id: ObjectId
-    section_id: ObjectId
+    course_id: str
+    section_id: str
     title: str
     questions: list[Question] = field(default_factory=list)
     settings: QuizSettings = field(default_factory=QuizSettings)
     order: int = 0
-    id: Optional[ObjectId] = None
+    id: Optional[str] = None
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 

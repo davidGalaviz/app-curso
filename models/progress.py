@@ -5,8 +5,6 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Optional
 
-from bson import ObjectId
-
 
 class ItemType(str, Enum):
     LESSON = "lesson"
@@ -18,12 +16,13 @@ class Progress:
     """
     Registro de avance de un item (lección o quiz) dentro de un curso.
 
-    Un único documento por (course_id, item_id) gracias al índice único
-    definido en MongoConnection._ensure_indexes.
+    Un único documento por (course_id, item_id): la unicidad la
+    garantiza `ProgressRepository.upsert`, que siempre busca por esa
+    combinación antes de crear o actualizar el registro.
     """
 
-    course_id: ObjectId
-    item_id: ObjectId
+    course_id: str
+    item_id: str
     item_type: ItemType
     completed: bool = False
     video_position_seconds: float = 0.0
@@ -32,7 +31,7 @@ class Progress:
     quiz_attempts: int = 0
     quiz_passed: bool = False
     last_accessed: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
-    id: Optional[ObjectId] = None
+    id: Optional[str] = None
 
     def to_dict(self) -> dict[str, Any]:
         data = {

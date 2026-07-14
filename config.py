@@ -12,14 +12,19 @@ from pathlib import Path
 
 
 class Config:
-    # --- MongoDB ---
-    MONGO_URI: str = os.environ.get("LMS_MONGO_URI", "mongodb://localhost:27017")
-    MONGO_DB_NAME: str = os.environ.get("LMS_MONGO_DB", "personal_lms")
+    # --- Almacenamiento local (JSON) ---
+    # Cada colección (courses, sections, lessons, quizzes, progress,
+    # settings) se guarda como un archivo .json independiente dentro
+    # de este directorio. Se puede sobreescribir con la variable de
+    # entorno LMS_DATA_DIR (por ejemplo, para apuntar a una carpeta
+    # sincronizada en la nube).
+    BASE_DIR: Path = Path(__file__).resolve().parent
+    DATA_DIR: Path = Path(os.environ.get("LMS_DATA_DIR", str(BASE_DIR / "data")))
 
     # --- Rutas ---
-    BASE_DIR: Path = Path(__file__).resolve().parent
     RESOURCES_DIR: Path = BASE_DIR / "resources"
     THEME_QSS_PATH: Path = BASE_DIR / "ui" / "theme" / "dark_theme.qss"
+    LIGHT_THEME_QSS_PATH: Path = BASE_DIR / "ui" / "theme" / "light_theme.qss"
 
     # --- App ---
     APP_NAME: str = "Personal LMS"

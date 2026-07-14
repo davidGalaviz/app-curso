@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-from bson import ObjectId
 
 from database.repositories.course_repository import CourseRepository
 from database.repositories.lesson_repository import LessonRepository
@@ -15,9 +14,9 @@ from models.progress import ItemType, Progress
 
 @dataclass
 class ContinueWatchingItem:
-    course_id: ObjectId
+    course_id: str
     course_title: str
-    item_id: ObjectId
+    item_id: str
     item_type: ItemType
     item_title: str
     video_position_seconds: float = 0.0
@@ -38,21 +37,21 @@ class ProgressService:
         self.quiz_repo = QuizRepository()
         self.settings_repo = SettingsRepository()
 
-    def mark_lesson_completed(self, course_id: ObjectId, lesson_id: ObjectId, completed: bool = True) -> None:
+    def mark_lesson_completed(self, course_id: str, lesson_id: str, completed: bool = True) -> None:
         record = self.progress_repo.get_for_item(course_id, lesson_id) or Progress(
             course_id=course_id, item_id=lesson_id, item_type=ItemType.LESSON
         )
         record.completed = completed
         self.progress_repo.upsert(record)
 
-    def save_video_position(self, course_id: ObjectId, lesson_id: ObjectId, position_seconds: float) -> None:
+    def save_video_position(self, course_id: str, lesson_id: str, position_seconds: float) -> None:
         record = self.progress_repo.get_for_item(course_id, lesson_id) or Progress(
             course_id=course_id, item_id=lesson_id, item_type=ItemType.LESSON
         )
         record.video_position_seconds = position_seconds
         self.progress_repo.upsert(record)
 
-    def add_time_spent(self, course_id: ObjectId, item_id: ObjectId, item_type: ItemType, seconds: float) -> None:
+    def add_time_spent(self, course_id: str, item_id: str, item_type: ItemType, seconds: float) -> None:
         record = self.progress_repo.get_for_item(course_id, item_id) or Progress(
             course_id=course_id, item_id=item_id, item_type=item_type
         )
@@ -60,7 +59,7 @@ class ProgressService:
         self.progress_repo.upsert(record)
 
     def record_quiz_attempt(
-        self, course_id: ObjectId, quiz_id: ObjectId, score_percent: float, passed: bool
+        self, course_id: str, quiz_id: str, score_percent: float, passed: bool
     ) -> None:
         record = self.progress_repo.get_for_item(course_id, quiz_id) or Progress(
             course_id=course_id, item_id=quiz_id, item_type=ItemType.QUIZ

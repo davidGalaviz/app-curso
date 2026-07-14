@@ -1,78 +1,54 @@
 """
-Gestión de la conexión a MongoDB.
+Gestión de la conexión al almacenamiento local (JSON).
 
-Se implementa como singleton perezoso: la conexión real solo se abre
-la primera vez que algo pide `MongoConnection.get_database()`.
+Se implementa como singleton perezoso: el almacenamiento real solo se
+inicializa la primera vez que algo pide `LocalConnection.get_database()`,
+igual que antes se hacía con la conexión a MongoDB.
 """
 
 from __future__ import annotations
 
 from typing import Optional
 
-from pymongo import MongoClient
-from pymongo.database import Database
-from pymongo.errors import PyMongoError
-
 from config import config
+from database.json_store import JsonStore
 
 
-class MongoConnectionError(RuntimeError):
-    """Se lanza cuando no es posible conectar a MongoDB."""
+class StorageConnectionError(RuntimeError):
+    """Se lanza cuando no es posible inicializar el almacenamiento local."""
 
 
-class MongoConnection:
-    _instance: Optional["MongoConnection"] = None
+class LocalConnection:
+    _instance: Optional["LocalConnection"] = None
 
     def __init__(self) -> None:
-        self._client: Optional[MongoClient] = None
-        self._db: Optional[Database] = None
+        self._store: Optional[JsonStore] = None
 
     @classmethod
-    def instance(cls) -> "MongoConnection":
+    def instance(cls) -> "LocalConnection":
         if cls._instance is None:
-            cls._instance = MongoConnection()
+            cls._instance = LocalConnection()
         return cls._instance
 
-    def connect(self) -> Database:
-        if self._db is not None:
-            return self._db
+    def connect(self) -> JsonStore:
+        if self._store is not None:
+            return self._store
         try:
-            self._client = MongoClient(
-                config.MONGO_URI,
-                serverSelectionTimeoutMS=5000,
-            )
-            # Fuerza la validación de la conexión.
-            self._client.admin.command("ping")
-            self._db = self._client[config.MONGO_DB_NAME]
-            self._ensure_indexes(self._db)
-            return self._db
-        except PyMongoError as exc:
-            raise MongoConnectionError(
-                f"No se pudo conectar a MongoDB en '{config.MONGO_URI}': {exc}"
+            self._store = JsonStore(config.DATA_DIR)
+            return self._store
+        except OSError as exc:
+            raise StorageConnectionError(
+                f"No se pudo inicializar el almacenamiento local en '{config.DATA_DIR}': {exc}"
             ) from exc
 
-    @staticmethod
-    def _ensure_indexes(db: Database) -> None:
-        """Crea índices necesarios para consultas frecuentes."""
-        db.courses.create_index("title")
-        db.sections.create_index([("course_id", 1), ("parent_id", 1), ("order", 1)])
-        db.lessons.create_index("section_id")
-        db.quizzes.create_index("section_id")
-        db.progress.create_index([("course_id", 1), ("item_id", 1)], unique=True)
-        db.progress.create_index("course_id")
-        db.settings.create_index("key", unique=True)
-
     def close(self) -> None:
-        if self._client is not None:
-            self._client.close()
-            self._client = None
-            self._db = None
+        self._store = None
 
     @property
     def is_connected(self) -> bool:
-        return self._db is not None
+        return self._store is not None
 
 
-def get_database() -> Database:
+def get_database() -> JsonStore:
     """Punto de entrada rápido usado por los repositorios."""
-    return MongoConnection.instance().connect()
+    return LocalConnection.instance().connect()

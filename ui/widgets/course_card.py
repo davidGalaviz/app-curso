@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
 
 from config import config
 from models.course import Course
-from ui.theme import colors
 from utils.helpers import apply_shadow, truncate
 
 
@@ -38,12 +37,9 @@ class CourseCard(QFrame):
         layout.setSpacing(10)
 
         cover = QLabel()
+        cover.setObjectName("CourseCover")
         cover.setFixedHeight(110)
         cover.setAlignment(Qt.AlignCenter)
-        cover.setStyleSheet(
-            f"border-radius: 10px; background-color: {colors.BG_TERTIARY};"
-            f"color: {colors.TEXT_MUTED}; font-size: 28px;"
-        )
         pixmap = None
         if self.course.cover_path:
             candidate = QPixmap(self.course.cover_path)

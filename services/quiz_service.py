@@ -15,7 +15,7 @@ class QuizAttemptResult:
 
 
 class QuizService:
-    """Lógica de calificación pura, sin dependencias de UI ni de Mongo."""
+    """Lógica de calificación pura, sin dependencias de UI ni de almacenamiento."""
 
     @staticmethod
     def grade_question(question: Question, answer) -> bool:

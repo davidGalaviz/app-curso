@@ -6,8 +6,6 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Optional
 
-from bson import ObjectId
-
 
 class BlockType(str, Enum):
     TEXT = "text"
@@ -67,13 +65,13 @@ class ContentBlock:
 
 @dataclass
 class Lesson:
-    course_id: ObjectId
-    section_id: ObjectId
+    course_id: str
+    section_id: str
     title: str
     description: str = ""
     blocks: list[ContentBlock] = field(default_factory=list)
     order: int = 0
-    id: Optional[ObjectId] = None
+    id: Optional[str] = None
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 

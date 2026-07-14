@@ -18,12 +18,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from bson import ObjectId
 
 from models.course import Course, CourseLevel
 from services.course_service import CourseService
 from ui.views.lesson_editor_view import LessonEditorView
 from ui.views.quiz_editor_view import QuizEditorView
+from ui.widgets.toast import notify
 from ui.widgets.tree_explorer import CourseTreeExplorer
 
 
@@ -192,16 +192,16 @@ class CourseEditorView(QWidget):
 
     # --- Selección ---
 
-    def _on_section_selected(self, section_id: ObjectId) -> None:
+    def _on_section_selected(self, section_id: str) -> None:
         pass  # Las secciones no tienen editor propio; solo agrupan contenido.
 
-    def _on_lesson_selected(self, lesson_id: ObjectId) -> None:
+    def _on_lesson_selected(self, lesson_id: str) -> None:
         lesson = self.course_service.lesson_repo.find_by_id(lesson_id)
         if lesson:
             self.lesson_editor.load_lesson(lesson)
             self.stack.setCurrentWidget(self.lesson_editor)
 
-    def _on_quiz_selected(self, quiz_id: ObjectId) -> None:
+    def _on_quiz_selected(self, quiz_id: str) -> None:
         quiz = self.course_service.quiz_repo.find_by_id(quiz_id)
         if quiz:
             self.quiz_editor.load_quiz(quiz)
@@ -209,41 +209,45 @@ class CourseEditorView(QWidget):
 
     # --- Creación ---
 
-    def _create_section(self, parent_id: Optional[ObjectId]) -> None:
+    def _create_section(self, parent_id: Optional[str]) -> None:
         if not self.current_course:
             return
         title, ok = QInputDialog.getText(self, "Nueva sección", "Nombre de la sección:")
         if ok and title.strip():
             self.course_service.add_section(self.current_course.id, parent_id, title.strip())
             self._refresh_tree()
+            notify(f"Sección «{title.strip()}» creada", "success")
 
-    def _create_lesson(self, section_id: ObjectId) -> None:
+    def _create_lesson(self, section_id: str) -> None:
         if not self.current_course:
             return
         title, ok = QInputDialog.getText(self, "Nueva lección", "Título de la lección:")
         if ok and title.strip():
             self.course_service.add_lesson(self.current_course.id, section_id, title.strip())
             self._refresh_tree()
+            notify(f"Lección «{title.strip()}» creada", "success")
 
-    def _create_quiz(self, section_id: ObjectId) -> None:
+    def _create_quiz(self, section_id: str) -> None:
         if not self.current_course:
             return
         title, ok = QInputDialog.getText(self, "Nuevo quiz", "Título del quiz:")
         if ok and title.strip():
             self.course_service.add_quiz(self.current_course.id, section_id, title.strip())
             self._refresh_tree()
+            notify(f"Quiz «{title.strip()}» creado", "success")
 
     # --- Renombrar / duplicar / eliminar ---
 
-    def _rename_node(self, node_type: str, item_id: ObjectId, current_title: str) -> None:
+    def _rename_node(self, node_type: str, item_id: str, current_title: str) -> None:
         title, ok = QInputDialog.getText(self, "Renombrar", "Nuevo nombre:", text=current_title)
         if not (ok and title.strip()):
             return
         repo = self._repo_for(node_type)
         repo.update(item_id, {"title": title.strip()})
         self._refresh_tree()
+        notify("Renombrado correctamente", "success")
 
-    def _duplicate_node(self, node_type: str, item_id: ObjectId) -> None:
+    def _duplicate_node(self, node_type: str, item_id: str) -> None:
         if node_type == "lesson":
             lesson = self.course_service.lesson_repo.find_by_id(item_id)
             if lesson:
@@ -260,8 +264,9 @@ class CourseEditorView(QWidget):
             if section:
                 self.course_service.add_section(self.current_course.id, section.parent_id, f"{section.title} (copia)")
         self._refresh_tree()
+        notify("Duplicado correctamente", "success")
 
-    def _delete_node(self, node_type: str, item_id: ObjectId) -> None:
+    def _delete_node(self, node_type: str, item_id: str) -> None:
         confirm = QMessageBox.question(
             self, "Confirmar eliminación", "Esta acción no se puede deshacer. ¿Continuar?"
         )
@@ -272,6 +277,7 @@ class CourseEditorView(QWidget):
         else:
             self._repo_for(node_type).delete(item_id)
         self._refresh_tree()
+        notify("Elemento eliminado", "info")
 
     def _reorder_nodes(self, updates: list[tuple]) -> None:
         for node_type, item_id, new_order, new_parent_id in updates:
@@ -292,3 +298,4 @@ class CourseEditorView(QWidget):
     def _on_course_info_saved(self, course: Course) -> None:
         self.course_service.update_course(course)
         self.course_title_label.setText(course.title)
+        notify("Información del curso guardada", "success")

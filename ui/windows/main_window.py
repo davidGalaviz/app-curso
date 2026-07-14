@@ -18,8 +18,10 @@ from ui.views.course_editor_view import CourseEditorView
 from ui.views.dashboard_view import DashboardView
 from ui.views.library_view import LibraryView
 from ui.views.player_view import PlayerView
+from ui.theme import theme_manager
 from ui.views.settings_view import SettingsView
 from ui.widgets.sidebar import Sidebar
+from ui.widgets.toast import notify
 
 
 class MainWindow(QMainWindow):
@@ -100,7 +102,24 @@ class MainWindow(QMainWindow):
         self._studio_button = studio_button
         studio_button.hide()
 
+        theme_button = QPushButton()
+        theme_button.setObjectName("IconButton")
+        theme_button.setFixedSize(34, 34)
+        theme_button.setToolTip("Cambiar entre modo oscuro y claro")
+        theme_button.clicked.connect(self._toggle_theme)
+        layout.addWidget(theme_button)
+        self._theme_button = theme_button
+        self._refresh_theme_button_icon()
+
         return bar
+
+    def _toggle_theme(self) -> None:
+        theme_manager.toggle_theme()
+        self._refresh_theme_button_icon()
+
+    def _refresh_theme_button_icon(self) -> None:
+        current_theme = theme_manager.get_current_theme()
+        self._theme_button.setText("☀️" if current_theme == theme_manager.DARK else "🌙")
 
     # --- Navegación ---
 
@@ -131,6 +150,7 @@ class MainWindow(QMainWindow):
         self.top_bar_title.setText(self.VIEW_TITLES.get(key, ""))
         self.sidebar.set_active(key)
         self._studio_button.setVisible(key == "player")
+        self._refresh_theme_button_icon()
 
     def _open_course_in_player(self, course: Course) -> None:
         self.player_view.load_course(course)
@@ -158,3 +178,4 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentWidget(self.course_editor_view)
             self.top_bar_title.setText(f"Modo Creador · {course.title}")
             self.sidebar.set_active("creator")
+            notify(f"Curso «{course.title}» creado", "success")

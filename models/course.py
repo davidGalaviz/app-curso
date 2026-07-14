@@ -5,8 +5,6 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Optional
 
-from bson import ObjectId
-
 
 class CourseLevel(str, Enum):
     BEGINNER = "beginner"
@@ -30,7 +28,7 @@ class Course:
     cover_path: Optional[str] = None
     tags: list[str] = field(default_factory=list)
     progress_percent: float = 0.0
-    id: Optional[ObjectId] = None
+    id: Optional[str] = None
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 

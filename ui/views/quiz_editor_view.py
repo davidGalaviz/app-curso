@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from database.repositories.quiz_repository import QuizRepository
 from models.quiz import Question, QuestionType, Quiz
+from ui.widgets.toast import notify
 
 QUESTION_TYPE_LABELS = {
     QuestionType.SINGLE_CHOICE: "Opción múltiple (una respuesta)",
@@ -313,3 +314,4 @@ class QuizEditorView(QWidget):
         self.quiz.settings.shuffle_answers = self.shuffle_answers_check.isChecked()
         self.quiz.questions = [card.to_question(order=i) for i, card in enumerate(self._question_cards)]
         self.quiz_repo.replace(self.quiz)
+        notify(f"Quiz «{self.quiz.title}» guardado", "success")

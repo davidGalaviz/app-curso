@@ -5,7 +5,6 @@ from typing import Optional
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QMenu, QTreeWidget, QTreeWidgetItem
 
-from bson import ObjectId
 
 from services.course_service import CourseService, TreeNode
 
@@ -24,9 +23,9 @@ class CourseTreeExplorer(QTreeWidget):
     / edición requeridas por el modo Creador de Cursos.
     """
 
-    section_selected = Signal(object)  # ObjectId
-    lesson_selected = Signal(object)  # ObjectId
-    quiz_selected = Signal(object)  # ObjectId
+    section_selected = Signal(object)  # str
+    lesson_selected = Signal(object)  # str
+    quiz_selected = Signal(object)  # str
 
     create_section_requested = Signal(object)  # parent_section_id (o None)
     create_lesson_requested = Signal(object)  # section_id
@@ -43,8 +42,8 @@ class CourseTreeExplorer(QTreeWidget):
         self.setSelectionMode(QTreeWidget.SingleSelection)
         self.setAnimated(True)
         self.setIndentation(16)
-        self._course_id: Optional[ObjectId] = None
-        self._clipboard: Optional[tuple[str, ObjectId]] = None
+        self._course_id: Optional[str] = None
+        self._clipboard: Optional[tuple[str, str]] = None
 
         self.itemClicked.connect(self._on_item_clicked)
         self.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -53,7 +52,7 @@ class CourseTreeExplorer(QTreeWidget):
 
     # --- Carga de datos ---
 
-    def load_course(self, course_id: ObjectId, roots: list[TreeNode]) -> None:
+    def load_course(self, course_id: str, roots: list[TreeNode]) -> None:
         self._course_id = course_id
         self.clear()
         for root in roots:
@@ -137,10 +136,10 @@ class CourseTreeExplorer(QTreeWidget):
         current_title = item.text(0).split("  ", 1)[-1]
         self.rename_requested.emit(node_type, item_id, current_title)
 
-    def _copy(self, node_type: str, item_id: ObjectId) -> None:
+    def _copy(self, node_type: str, item_id: str) -> None:
         self._clipboard = (node_type, item_id)
 
-    def _paste_into(self, target_section_id: Optional[ObjectId]) -> None:
+    def _paste_into(self, target_section_id: Optional[str]) -> None:
         if not self._clipboard:
             return
         node_type, item_id = self._clipboard
@@ -154,11 +153,11 @@ class CourseTreeExplorer(QTreeWidget):
     def _on_rows_moved(self, *_args) -> None:
         """
         Tras un drag & drop interno, recorre el árbol completo y emite
-        el nuevo orden/padre de cada sección para persistirlo en Mongo.
+        el nuevo orden/padre de cada sección para persistirlo.
         """
         updates: list[tuple] = []
 
-        def walk(item: QTreeWidgetItem, parent_id: Optional[ObjectId]) -> None:
+        def walk(item: QTreeWidgetItem, parent_id: Optional[str]) -> None:
             for index in range(item.childCount()):
                 child = item.child(index)
                 node_type = child.data(0, ROLE_NODE_TYPE)

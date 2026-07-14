@@ -3,7 +3,6 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from bson import ObjectId
 
 from database.repositories.base_repository import BaseRepository
 from models.progress import Progress
@@ -18,7 +17,7 @@ class ProgressRepository(BaseRepository[Progress]):
     def _to_document(self, model: Progress) -> dict[str, Any]:
         return model.to_dict()
 
-    def get_for_item(self, course_id: ObjectId, item_id: ObjectId) -> Optional[Progress]:
+    def get_for_item(self, course_id: str, item_id: str) -> Optional[Progress]:
         document = self.collection.find_one({"course_id": course_id, "item_id": item_id})
         return self._to_model(document) if document else None
 
@@ -33,10 +32,10 @@ class ProgressRepository(BaseRepository[Progress]):
             upsert=True,
         )
 
-    def get_all_for_course(self, course_id: ObjectId) -> list[Progress]:
+    def get_all_for_course(self, course_id: str) -> list[Progress]:
         return self.find_many({"course_id": course_id})
 
-    def get_time_spent_today_seconds(self, course_ids: Optional[list[ObjectId]] = None) -> float:
+    def get_time_spent_today_seconds(self, course_ids: Optional[list[str]] = None) -> float:
         """
         Suma aproximada de tiempo estudiado 'hoy', basada en los
         registros cuyo last_accessed cae en la fecha actual (UTC).
@@ -51,7 +50,7 @@ class ProgressRepository(BaseRepository[Progress]):
             total += doc.get("time_spent_seconds", 0.0)
         return total
 
-    def get_continue_item(self, course_id: ObjectId) -> Optional[Progress]:
+    def get_continue_item(self, course_id: str) -> Optional[Progress]:
         document = self.collection.find_one(
             {"course_id": course_id, "completed": False},
             sort=[("last_accessed", -1)],

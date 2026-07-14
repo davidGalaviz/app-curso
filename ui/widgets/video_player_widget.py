@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QUrl, Signal
+from typing import Optional
+
+from PySide6.QtCore import QEvent, Qt, QTimer, QUrl, Signal
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
@@ -12,9 +14,44 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from PySide6.QtCore import Qt
 
 from utils.helpers import format_seconds
+
+
+class _FullScreenContainer(QWidget):
+    """
+    Contenedor top-level dedicado para el modo pantalla completa.
+
+    Se usa en vez de `QVideoWidget.setFullScreen()` directamente porque,
+    en algunos backends/plataformas, ese método deja el widget del
+    video con su tamaño original mientras el resto de la pantalla se
+    oscurece (el video nunca "crece"), y además no responde a Esc.
+    Aquí controlamos manualmente el ciclo de vida: reparentamos el
+    QVideoWidget dentro de esta ventana, la mostramos con
+    `showFullScreen()`, y devolvemos el widget a su lugar original al
+    salir (con Esc, doble clic, o el botón de salir).
+    """
+
+    escape_requested = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWindowFlag(Qt.FramelessWindowHint, True)
+        self.setStyleSheet("background-color: black;")
+        self.setAttribute(Qt.WA_DeleteOnClose, False)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.layout_ = layout
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() == Qt.Key_Escape:
+            self.escape_requested.emit()
+            return
+        super().keyPressEvent(event)
+
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
+        self.escape_requested.emit()
+        super().mouseDoubleClickEvent(event)
 
 
 class VideoPlayerWidget(QWidget):
@@ -24,7 +61,8 @@ class VideoPlayerWidget(QWidget):
 
     Soporta MP4 / MKV / AVI / WebM (según los códecs disponibles en el
     backend multimedia de Qt en el sistema del usuario), recuerda la
-    posición de reproducción, control de velocidad y pantalla completa.
+    posición de reproducción, control de velocidad y pantalla completa
+    real (con salida por Esc o doble clic).
     """
 
     position_changed_seconds = Signal(float)
@@ -33,6 +71,8 @@ class VideoPlayerWidget(QWidget):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._duration_ms = 0
+        self._fullscreen_container: Optional[_FullScreenContainer] = None
+        self._is_fullscreen = False
         self._build_ui()
         self._wire_player()
 
@@ -43,6 +83,9 @@ class VideoPlayerWidget(QWidget):
 
         self.video_widget = QVideoWidget()
         self.video_widget.setMinimumHeight(360)
+        # Este layout es el "hogar" original del video; lo usamos para
+        # devolver el widget a su sitio al salir de pantalla completa.
+        self.video_container_layout = layout
         layout.addWidget(self.video_widget, 1)
 
         controls = QHBoxLayout()
@@ -68,9 +111,16 @@ class VideoPlayerWidget(QWidget):
         self.fullscreen_button = QPushButton("⛶")
         self.fullscreen_button.setObjectName("IconButton")
         self.fullscreen_button.setFixedSize(34, 34)
+        self.fullscreen_button.setToolTip("Pantalla completa (Esc para salir)")
         controls.addWidget(self.fullscreen_button)
 
-        layout.addLayout(controls)
+        # Se envuelve en un QWidget porque reparentar un QWidget entre
+        # layouts (removeWidget/addWidget) es una operación nativa y
+        # segura en Qt; reparentar un QLayout directamente no lo es.
+        self.controls_widget = QWidget()
+        self.controls_widget.setLayout(controls)
+        self._controls_layout = controls
+        layout.addWidget(self.controls_widget)
 
     def _wire_player(self) -> None:
         self.player = QMediaPlayer(self)
@@ -87,6 +137,15 @@ class VideoPlayerWidget(QWidget):
         self.player.positionChanged.connect(self._on_position_changed)
         self.player.playbackStateChanged.connect(self._on_state_changed)
         self.player.mediaStatusChanged.connect(self._on_media_status_changed)
+
+        # Además de las señales de QMediaPlayer (que en algunos backends
+        # se emiten con poca frecuencia), usamos un temporizador propio
+        # como respaldo para garantizar que el tiempo transcurrido y la
+        # barra de progreso SIEMPRE se vean actualizados mientras se
+        # reproduce el video.
+        self._progress_timer = QTimer(self)
+        self._progress_timer.setInterval(250)
+        self._progress_timer.timeout.connect(self._poll_position)
 
     # --- API pública ---
 
@@ -112,6 +171,10 @@ class VideoPlayerWidget(QWidget):
 
     def _on_state_changed(self, state) -> None:
         self.play_button.setText("⏸" if state == QMediaPlayer.PlayingState else "▶")
+        if state == QMediaPlayer.PlayingState:
+            self._progress_timer.start()
+        else:
+            self._progress_timer.stop()
 
     def _on_seek(self, value: int) -> None:
         self.player.setPosition(value)
@@ -126,22 +189,76 @@ class VideoPlayerWidget(QWidget):
         self._refresh_time_label()
 
     def _on_position_changed(self, position_ms: int) -> None:
+        self._apply_position(position_ms)
+
+    def _poll_position(self) -> None:
+        """Respaldo del temporizador: refresca la posición aunque la señal no llegue a tiempo."""
+        self._apply_position(self.player.position())
+
+    def _apply_position(self, position_ms: int) -> None:
         if not self.seek_slider.isSliderDown():
             self.seek_slider.setValue(position_ms)
-        self._refresh_time_label()
+        self._refresh_time_label(position_ms)
         self.position_changed_seconds.emit(position_ms / 1000)
 
     def _on_media_status_changed(self, status) -> None:
         if status == QMediaPlayer.EndOfMedia:
+            self._progress_timer.stop()
             self.playback_finished.emit()
 
-    def _refresh_time_label(self) -> None:
-        current = format_seconds(self.player.position() / 1000)
+    def _refresh_time_label(self, position_ms: Optional[int] = None) -> None:
+        current_ms = position_ms if position_ms is not None else self.player.position()
+        current = format_seconds(current_ms / 1000)
         total = format_seconds(self._duration_ms / 1000)
         self.time_label.setText(f"{current} / {total}")
 
+    # --- Pantalla completa ---
+
     def _toggle_fullscreen(self) -> None:
-        if self.video_widget.isFullScreen():
-            self.video_widget.setFullScreen(False)
+        if self._is_fullscreen:
+            self._exit_fullscreen()
         else:
-            self.video_widget.setFullScreen(True)
+            self._enter_fullscreen()
+
+    def _enter_fullscreen(self) -> None:
+        if self._is_fullscreen:
+            return
+        self._is_fullscreen = True
+
+        container = _FullScreenContainer()
+        container.escape_requested.connect(self._exit_fullscreen)
+        self._fullscreen_container = container
+
+        # Reparenta el video y los controles (como QWidgets, no como
+        # layouts) dentro de la ventana de pantalla completa; el video
+        # queda libre para ocupar todo el espacio disponible.
+        self.video_container_layout.removeWidget(self.video_widget)
+        self.video_container_layout.removeWidget(self.controls_widget)
+
+        container.layout_.addWidget(self.video_widget, 1)
+        container.layout_.addWidget(self.controls_widget)
+
+        container.showFullScreen()
+        self.fullscreen_button.setText("⤢")
+        self.video_widget.setFocus()
+
+    def _exit_fullscreen(self) -> None:
+        if not self._is_fullscreen or self._fullscreen_container is None:
+            return
+        self._is_fullscreen = False
+        container = self._fullscreen_container
+        self._fullscreen_container = None
+
+        container.layout_.removeWidget(self.video_widget)
+        container.layout_.removeWidget(self.controls_widget)
+
+        self.video_container_layout.addWidget(self.video_widget, 1)
+        self.video_container_layout.addWidget(self.controls_widget)
+
+        container.close()
+        container.deleteLater()
+        self.fullscreen_button.setText("⛶")
+
+    def closeEvent(self, event: QEvent) -> None:  # noqa: N802
+        self._exit_fullscreen()
+        super().closeEvent(event)
