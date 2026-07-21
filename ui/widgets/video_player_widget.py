@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Optional
 
 from PySide6.QtCore import QEvent, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
@@ -30,6 +31,14 @@ class _FullScreenContainer(QWidget):
     QVideoWidget dentro de esta ventana, la mostramos con
     `showFullScreen()`, y devolvemos el widget a su lugar original al
     salir (con Esc, doble clic, o el botón de salir).
+
+    IMPORTANTE: el fondo negro se aplica con QPalette (no con
+    `setStyleSheet`). Ponerle un stylesheet propio a este contenedor
+    crea un nuevo "alcance" de hoja de estilos que puede opacar la
+    hoja de estilos global de la app en sus hijos (botones, combos),
+    dejando el texto de los controles invisible. Con QPalette el fondo
+    se pinta igual, pero los controles siguen heredando el tema
+    completo de la aplicación con normalidad.
     """
 
     escape_requested = Signal()
@@ -37,8 +46,12 @@ class _FullScreenContainer(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowFlag(Qt.FramelessWindowHint, True)
-        self.setStyleSheet("background-color: black;")
         self.setAttribute(Qt.WA_DeleteOnClose, False)
+        self.setAutoFillBackground(True)
+        palette = self.palette()
+        palette.setColor(QPalette.Window, QColor("black"))
+        self.setPalette(palette)
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.layout_ = layout
@@ -60,9 +73,16 @@ class VideoPlayerWidget(QWidget):
     ruta absoluta original. Nunca copia ni mueve el archivo.
 
     Soporta MP4 / MKV / AVI / WebM (según los códecs disponibles en el
-    backend multimedia de Qt en el sistema del usuario), recuerda la
-    posición de reproducción, control de velocidad y pantalla completa
-    real (con salida por Esc o doble clic).
+    backend multimedia de Qt en el sistema del usuario). No reproduce
+    automáticamente al cargar: el usuario decide cuándo darle play.
+    Recuerda la posición de reproducción, control de velocidad y
+    pantalla completa real (con salida por Esc o doble clic).
+
+    El progreso (barra, tiempo, ícono de play/pausa) se refresca por
+    triplicado -- señales de QMediaPlayer, un temporizador de
+    respaldo que sondea cada 250 ms, y una actualización inmediata al
+    interactuar -- para que la UI nunca se quede "congelada" aunque
+    alguna señal no llegue a tiempo en ciertos backends/plataformas.
     """
 
     position_changed_seconds = Signal(float)
@@ -119,7 +139,6 @@ class VideoPlayerWidget(QWidget):
         # segura en Qt; reparentar un QLayout directamente no lo es.
         self.controls_widget = QWidget()
         self.controls_widget.setLayout(controls)
-        self._controls_layout = controls
         layout.addWidget(self.controls_widget)
 
     def _wire_player(self) -> None:
@@ -138,14 +157,16 @@ class VideoPlayerWidget(QWidget):
         self.player.playbackStateChanged.connect(self._on_state_changed)
         self.player.mediaStatusChanged.connect(self._on_media_status_changed)
 
-        # Además de las señales de QMediaPlayer (que en algunos backends
-        # se emiten con poca frecuencia), usamos un temporizador propio
-        # como respaldo para garantizar que el tiempo transcurrido y la
-        # barra de progreso SIEMPRE se vean actualizados mientras se
-        # reproduce el video.
+        # Temporizador de respaldo: además de las señales de
+        # QMediaPlayer (que en algunos backends se emiten con poca
+        # frecuencia o de forma poco confiable), este temporizador
+        # corre siempre mientras el widget exista y sincroniza tanto
+        # la posición/barra de progreso como el ícono de play/pausa
+        # directamente desde el estado real del reproductor.
         self._progress_timer = QTimer(self)
         self._progress_timer.setInterval(250)
-        self._progress_timer.timeout.connect(self._poll_position)
+        self._progress_timer.timeout.connect(self._poll_player_state)
+        self._progress_timer.start()
 
     # --- API pública ---
 
@@ -153,7 +174,8 @@ class VideoPlayerWidget(QWidget):
         self.player.setSource(QUrl.fromLocalFile(path))
         if start_position_seconds > 0:
             self.player.setPosition(int(start_position_seconds * 1000))
-        self.player.play()
+        # Sin autoplay: se deja pausado hasta que el usuario le dé play.
+        self._sync_play_button()
 
     def current_position_seconds(self) -> float:
         return self.player.position() / 1000
@@ -168,13 +190,15 @@ class VideoPlayerWidget(QWidget):
             self.player.pause()
         else:
             self.player.play()
+        # Actualización inmediata además de la que traerá la señal/temporizador.
+        self._sync_play_button()
 
-    def _on_state_changed(self, state) -> None:
-        self.play_button.setText("⏸" if state == QMediaPlayer.PlayingState else "▶")
-        if state == QMediaPlayer.PlayingState:
-            self._progress_timer.start()
-        else:
-            self._progress_timer.stop()
+    def _on_state_changed(self, _state) -> None:
+        self._sync_play_button()
+
+    def _sync_play_button(self) -> None:
+        is_playing = self.player.playbackState() == QMediaPlayer.PlayingState
+        self.play_button.setText("⏸" if is_playing else "▶")
 
     def _on_seek(self, value: int) -> None:
         self.player.setPosition(value)
@@ -191,9 +215,10 @@ class VideoPlayerWidget(QWidget):
     def _on_position_changed(self, position_ms: int) -> None:
         self._apply_position(position_ms)
 
-    def _poll_position(self) -> None:
-        """Respaldo del temporizador: refresca la posición aunque la señal no llegue a tiempo."""
+    def _poll_player_state(self) -> None:
+        """Respaldo del temporizador: refresca posición y botón de play aunque las señales fallen."""
         self._apply_position(self.player.position())
+        self._sync_play_button()
 
     def _apply_position(self, position_ms: int) -> None:
         if not self.seek_slider.isSliderDown():
@@ -203,8 +228,8 @@ class VideoPlayerWidget(QWidget):
 
     def _on_media_status_changed(self, status) -> None:
         if status == QMediaPlayer.EndOfMedia:
-            self._progress_timer.stop()
             self.playback_finished.emit()
+            self._sync_play_button()
 
     def _refresh_time_label(self, position_ms: Optional[int] = None) -> None:
         current_ms = position_ms if position_ms is not None else self.player.position()
@@ -260,5 +285,6 @@ class VideoPlayerWidget(QWidget):
         self.fullscreen_button.setText("⛶")
 
     def closeEvent(self, event: QEvent) -> None:  # noqa: N802
+        self._progress_timer.stop()
         self._exit_fullscreen()
         super().closeEvent(event)

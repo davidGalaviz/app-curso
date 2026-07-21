@@ -19,24 +19,10 @@ from config import config
 from database.connection import LocalConnection, StorageConnectionError
 
 
-def load_default_stylesheet(app: QApplication) -> None:
-    """
-    Aplica el tema oscuro como estilo inicial, antes incluso de
-    inicializar el almacenamiento, para que cualquier diálogo
-    (incluido el de error) ya se vea con la apariencia moderna de la app.
-    """
-    try:
-        with open(config.THEME_QSS_PATH, "r", encoding="utf-8") as file:
-            app.setStyleSheet(file.read())
-    except OSError:
-        pass  # La app sigue funcionando con el estilo por defecto de Qt.
-
-
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(config.APP_NAME)
     app.setOrganizationName(config.APP_ORG)
-    load_default_stylesheet(app)
 
     try:
         LocalConnection.instance().connect()
@@ -50,8 +36,9 @@ def main() -> int:
         )
         return 1
 
-    # Una vez inicializado el almacenamiento, se puede leer la
-    # preferencia de tema guardada por el usuario y aplicarla.
+    # El gestor de tema lee el tema y el color de acento guardados
+    # (o usa los valores por defecto) y aplica el QSS ya con los
+    # tokens {{ACCENT}} / {{ACCENT_HOVER}} / {{ACCENT_RGB}} sustituidos.
     from ui.theme import theme_manager
 
     theme_manager.apply_theme(theme_manager.get_current_theme())

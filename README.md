@@ -166,16 +166,33 @@ permite intercalarlos libremente dentro de cualquier nodo del árbol.
 - **Migración de MongoDB a JSON local**: ya no se requiere ningún servidor de
   base de datos; todo se guarda en archivos `.json` junto al código (o donde
   indique `LMS_DATA_DIR`). Ver [Almacenamiento](#almacenamiento-json-local).
-- **Pantalla completa del video corregida**: reparenta el reproductor en una
-  ventana dedicada que sí ocupa toda la pantalla y se cierra con `Esc`, doble
-  clic o el botón de salir.
-- **Barra de progreso del video en tiempo real**: temporizador de respaldo que
-  refresca el tiempo transcurrido cada 250 ms.
+- **Video: pantalla completa reparada** — los controles (velocidad, tiempo,
+  botones) ya se ven correctamente en pantalla completa; antes se volvían
+  invisibles porque el contenedor tenía su propia hoja de estilos que opacaba
+  el tema de la app. Ahora el fondo negro se pinta con `QPalette`, sin afectar
+  el estilo de los controles.
+- **Video: progreso siempre actualizado** — la barra de progreso, el tiempo y
+  el ícono de play/pausa ahora se sincronizan con un temporizador de respaldo
+  que corre siempre (no solo cuando llega la señal de Qt), tanto en pantalla
+  completa como en modo normal.
+- **Video: sin autoplay** — al entrar a una lección, los videos quedan
+  pausados hasta que el usuario le dé play.
+- **PDF con encabezado y descarga**: cada bloque de PDF ahora muestra un
+  encabezado con ícono, nombre del archivo y un botón "Descargar" (guarda una
+  copia donde el usuario elija, sin tocar el archivo original), con el visor
+  debajo.
+- **Altura configurable del bloque de texto**: en el editor de lecciones,
+  cada bloque de texto enriquecido tiene un control para elegir su alto en
+  píxeles, en vez de quedar forzado a una caja pequeña con scroll.
+- **Lecciones: se puede desmarcar "completada"**: el botón alterna entre
+  marcar y desmarcar, reflejando siempre el estado real guardado.
+- **Múltiples colores de acento**: en Configuración, además de elegir tema
+  oscuro/claro, se puede elegir entre 16 colores de acento predefinidos (o uno
+  personalizado con selector de color), que se aplican a botones, barras de
+  progreso y resaltados en toda la app.
 - **Notificaciones (toasts)**: feedback visual no intrusivo (verde = éxito,
   rojo = error, ámbar = advertencia) tras guardar, crear, renombrar, duplicar,
   eliminar o completar contenido.
-- **Modo claro**: se cambia desde Configuración o con el botón ☀️/🌙 de la
-  barra superior; la preferencia persiste entre sesiones.
 - **Hover más visible**: cursor de mano y bordes/color de acento marcados en
   botones, ítems de árbol, checkboxes y radios.
 

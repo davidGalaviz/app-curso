@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import shutil
 import time
 from typing import Optional
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -43,6 +45,7 @@ class LessonPlayerWidget(QWidget):
         self.progress_service = progress_service
         self.lesson: Optional[Lesson] = None
         self._session_start = 0.0
+        self._is_completed = False
         self._build_ui()
 
     def _build_ui(self) -> None:
@@ -83,6 +86,7 @@ class LessonPlayerWidget(QWidget):
         self.lesson = lesson
         self._session_start = time.monotonic()
         self.title_label.setText(lesson.title)
+        self._refresh_complete_button()
 
         while self.content_layout.count():
             item = self.content_layout.takeAt(0)
@@ -110,7 +114,7 @@ class LessonPlayerWidget(QWidget):
         if block.type == BlockType.TEXT:
             viewer = QTextBrowser()
             viewer.setHtml(block.data.get("html", ""))
-            viewer.setFixedHeight(min(max(viewer.document().size().height() + 20, 60), 400))
+            viewer.setFixedHeight(int(block.data.get("height", 200)))
             layout.addWidget(viewer)
 
         elif block.type == BlockType.VIDEO:
@@ -134,6 +138,22 @@ class LessonPlayerWidget(QWidget):
             if not MediaService.file_exists(path):
                 layout.addWidget(self._missing_file_label(path))
             else:
+                filename = block.data.get("filename") or MediaService.get_filename(path)
+
+                header = QHBoxLayout()
+                icon_label = QLabel("📄")
+                icon_label.setStyleSheet("font-size: 20px;")
+                header.addWidget(icon_label)
+
+                title_label = QLabel(filename)
+                title_label.setObjectName("CardTitle")
+                header.addWidget(title_label, 1)
+
+                download_button = QPushButton("⬇  Descargar")
+                download_button.clicked.connect(lambda _checked=False, p=path, n=filename: self._download_file(p, n))
+                header.addWidget(download_button)
+                layout.addLayout(header)
+
                 pdf_viewer = PdfViewerWidget()
                 pdf_viewer.setMinimumHeight(500)
                 pdf_viewer.load(path)
@@ -206,11 +226,48 @@ class LessonPlayerWidget(QWidget):
         except FileNotFoundError as exc:
             QMessageBox.warning(self, "Archivo no encontrado", str(exc))
 
+    def _download_file(self, path: str, filename: str) -> None:
+        if not MediaService.file_exists(path):
+            notify("El archivo original ya no existe en esa ruta", "error")
+            return
+        destination, _ = QFileDialog.getSaveFileName(self, "Guardar como…", filename)
+        if not destination:
+            return
+        try:
+            shutil.copy2(path, destination)
+            notify(f"«{filename}» descargado", "success")
+        except OSError as exc:
+            notify(f"No se pudo descargar el archivo: {exc}", "error")
+
     def _toggle_completed(self) -> None:
         if not self.lesson:
             return
-        self.progress_service.mark_lesson_completed(self.course_id, self.lesson.id, True)
-        notify("Lección marcada como completada", "success")
+        new_state = not self._is_completed
+        self.progress_service.mark_lesson_completed(self.course_id, self.lesson.id, new_state)
+        self._is_completed = new_state
+        self._apply_complete_button_style()
+        notify(
+            "Lección marcada como completada" if new_state else "Se quitó la marca de completada",
+            "success" if new_state else "info",
+        )
+
+    def _refresh_complete_button(self) -> None:
+        if not self.lesson:
+            return
+        record = self.progress_service.progress_repo.get_for_item(self.course_id, self.lesson.id)
+        self._is_completed = bool(record and record.completed)
+        self._apply_complete_button_style()
+
+    def _apply_complete_button_style(self) -> None:
+        if self._is_completed:
+            self.complete_button.setText("✓ Completada (clic para desmarcar)")
+            self.complete_button.setObjectName("")
+        else:
+            self.complete_button.setText("Marcar como completada ✓")
+            self.complete_button.setObjectName("PrimaryButton")
+        # Reaplica la hoja de estilos al botón tras cambiar su objectName.
+        self.complete_button.style().unpolish(self.complete_button)
+        self.complete_button.style().polish(self.complete_button)
 
     def _flush_time_spent(self) -> None:
         if self.lesson and self._session_start:

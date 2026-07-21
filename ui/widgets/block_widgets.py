@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPlainTextEdit,
     QPushButton,
+    QSpinBox,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -111,18 +112,43 @@ class BlockWidget(QFrame):
 
 
 def _build_text_body(widget: BlockWidget) -> QWidget:
+    container = QWidget()
+    layout = QVBoxLayout(container)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(6)
+
     editor = QTextEdit()
     editor.setAcceptRichText(True)
     editor.setPlaceholderText("Escribe el contenido de este bloque…")
     editor.setHtml(widget.block.data.get("html", ""))
-    editor.setMinimumHeight(90)
 
-    def on_change() -> None:
+    height_row = QHBoxLayout()
+    height_row.addWidget(QLabel("Alto del bloque:"))
+    height_spin = QSpinBox()
+    height_spin.setRange(80, 1200)
+    height_spin.setSingleStep(20)
+    height_spin.setSuffix(" px")
+    height_spin.setValue(int(widget.block.data.get("height", 200)))
+    height_row.addWidget(height_spin)
+    height_row.addStretch()
+    layout.addLayout(height_row)
+
+    editor.setFixedHeight(height_spin.value())
+    layout.addWidget(editor)
+
+    def on_text_change() -> None:
         widget.block.data["html"] = editor.toHtml()
         widget._emit_changed()
 
-    editor.textChanged.connect(on_change)
-    return editor
+    def on_height_change(value: int) -> None:
+        editor.setFixedHeight(value)
+        widget.block.data["height"] = value
+        widget._emit_changed()
+
+    editor.textChanged.connect(on_text_change)
+    height_spin.valueChanged.connect(on_height_change)
+    widget.block.data.setdefault("height", height_spin.value())
+    return container
 
 
 def _build_media_body(kind: str) -> Callable[[BlockWidget], QWidget]:
