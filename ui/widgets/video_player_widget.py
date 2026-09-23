@@ -43,8 +43,9 @@ class _FullScreenContainer(QWidget):
 
     escape_requested = Signal()
 
-    def __init__(self) -> None:
+    def __init__(self, owner: "VideoPlayerWidget") -> None:
         super().__init__()
+        self._owner = owner
         self.setWindowFlag(Qt.FramelessWindowHint, True)
         self.setAttribute(Qt.WA_DeleteOnClose, False)
         self.setAutoFillBackground(True)
@@ -59,6 +60,8 @@ class _FullScreenContainer(QWidget):
     def keyPressEvent(self, event) -> None:  # noqa: N802
         if event.key() == Qt.Key_Escape:
             self.escape_requested.emit()
+            return
+        if self._owner.handle_shortcut(event.key()):
             return
         super().keyPressEvent(event)
 
@@ -83,6 +86,17 @@ class VideoPlayerWidget(QWidget):
     respaldo que sondea cada 250 ms, y una actualización inmediata al
     interactuar -- para que la UI nunca se quede "congelada" aunque
     alguna señal no llegue a tiempo en ciertos backends/plataformas.
+
+    Atajos de teclado (con el reproductor enfocado, o siempre en
+    pantalla completa):
+      Espacio / K   Reproducir / pausar
+      ← / J         Retroceder 10 segundos
+      → / L         Adelantar 10 segundos
+      ↑             Subir volumen
+      ↓             Bajar volumen
+      M             Silenciar / activar sonido
+      F             Alternar pantalla completa
+      Esc           Salir de pantalla completa
     """
 
     position_changed_seconds = Signal(float)
@@ -95,6 +109,7 @@ class VideoPlayerWidget(QWidget):
         self._is_fullscreen = False
         self._build_ui()
         self._wire_player()
+        self.setFocusPolicy(Qt.StrongFocus)
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -103,6 +118,9 @@ class VideoPlayerWidget(QWidget):
 
         self.video_widget = QVideoWidget()
         self.video_widget.setMinimumHeight(360)
+        self.setToolTip(
+            "Espacio: reproducir/pausar · ←/→: -10s/+10s · ↑/↓: volumen · M: silenciar · F: pantalla completa"
+        )
         # Este layout es el "hogar" original del video; lo usamos para
         # devolver el widget a su sitio al salir de pantalla completa.
         self.video_container_layout = layout
@@ -183,6 +201,43 @@ class VideoPlayerWidget(QWidget):
     def pause(self) -> None:
         self.player.pause()
 
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if self.handle_shortcut(event.key()):
+            return
+        super().keyPressEvent(event)
+
+    def handle_shortcut(self, key: int) -> bool:
+        """Ejecuta el atajo correspondiente a `key`. Devuelve True si lo manejó."""
+        if key in (Qt.Key_Space, Qt.Key_K):
+            self._toggle_play()
+        elif key in (Qt.Key_Left, Qt.Key_J):
+            self._seek_relative(-10_000)
+        elif key in (Qt.Key_Right, Qt.Key_L):
+            self._seek_relative(10_000)
+        elif key == Qt.Key_Up:
+            self._adjust_volume(0.1)
+        elif key == Qt.Key_Down:
+            self._adjust_volume(-0.1)
+        elif key == Qt.Key_M:
+            self._toggle_mute()
+        elif key == Qt.Key_F:
+            self._toggle_fullscreen()
+        else:
+            return False
+        return True
+
+    def _seek_relative(self, delta_ms: int) -> None:
+        new_position = max(0, min(self.player.position() + delta_ms, self._duration_ms))
+        self.player.setPosition(new_position)
+        self._apply_position(new_position)
+
+    def _adjust_volume(self, delta: float) -> None:
+        new_volume = max(0.0, min(self.audio_output.volume() + delta, 1.0))
+        self.audio_output.setVolume(new_volume)
+
+    def _toggle_mute(self) -> None:
+        self.audio_output.setMuted(not self.audio_output.isMuted())
+
     # --- Slots internos ---
 
     def _toggle_play(self) -> None:
@@ -250,7 +305,7 @@ class VideoPlayerWidget(QWidget):
             return
         self._is_fullscreen = True
 
-        container = _FullScreenContainer()
+        container = _FullScreenContainer(self)
         container.escape_requested.connect(self._exit_fullscreen)
         self._fullscreen_container = container
 

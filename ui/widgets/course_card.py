@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QProgressBar,
     QSizePolicy,
     QVBoxLayout,
@@ -20,6 +21,7 @@ class CourseCard(QFrame):
     """Tarjeta visual de curso usada en la Biblioteca y el Dashboard."""
 
     clicked = Signal(object)  # emite el Course
+    export_requested = Signal(object)  # emite el Course
 
     def __init__(self, course: Course, parent=None) -> None:
         super().__init__(parent)
@@ -28,8 +30,15 @@ class CourseCard(QFrame):
         self.setMinimumSize(config.CARD_MIN_WIDTH, config.CARD_MIN_HEIGHT)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setCursor(Qt.PointingHandCursor)
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._show_context_menu)
         apply_shadow(self, blur_radius=18, y_offset=4)
         self._build_ui()
+
+    def _show_context_menu(self, position) -> None:
+        menu = QMenu(self)
+        menu.addAction("⬇  Exportar curso…", lambda: self.export_requested.emit(self.course))
+        menu.exec(self.mapToGlobal(position))
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)

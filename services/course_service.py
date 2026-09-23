@@ -48,9 +48,8 @@ class CourseService:
         return self.course_repo.replace(course)
 
     def delete_course(self, course_id: str) -> None:
-        section_ids = [s.id for s in self.section_repo.get_all_for_course(course_id)]
-        self.lesson_repo.delete_by_section_ids(section_ids)
-        self.quiz_repo.delete_by_section_ids(section_ids)
+        self.lesson_repo.collection.delete_many({"course_id": course_id})
+        self.quiz_repo.collection.delete_many({"course_id": course_id})
         self.section_repo.collection.delete_many({"course_id": course_id})
         self.progress_repo.collection.delete_many({"course_id": course_id})
         self.course_repo.delete(course_id)
@@ -117,12 +116,21 @@ class CourseService:
         return self.quiz_repo.insert(quiz)
 
     def delete_section(self, course_id: str, section_id: str) -> None:
-        """Borra una sección y toda su subestructura (recursivo, sin límite de profundidad)."""
-        descendant_ids = self.section_repo.get_descendant_ids(course_id, section_id)
+        """Borra una sección y toda su subestructura de forma PERMANENTE (usado al purgar la papelera)."""
+        descendant_ids = self.section_repo.get_descendant_ids(course_id, section_id, include_deleted=True)
         all_ids = [section_id, *descendant_ids]
         self.lesson_repo.delete_by_section_ids(all_ids)
         self.quiz_repo.delete_by_section_ids(all_ids)
         self.section_repo.collection.delete_many({"_id": {"$in": all_ids}})
+
+    def soft_delete_section(self, course_id: str, section_id: str) -> None:
+        """Mueve una sección y toda su subestructura a la papelera (recuperable)."""
+        descendant_ids = self.section_repo.get_descendant_ids(course_id, section_id)
+        all_ids = [section_id, *descendant_ids]
+        self.lesson_repo.soft_delete_by_section_ids(all_ids)
+        self.quiz_repo.soft_delete_by_section_ids(all_ids)
+        for sid in all_ids:
+            self.section_repo.soft_delete(sid)
 
     def duplicate_lesson(self, lesson: Lesson) -> str:
         new_order = self.lesson_repo.next_order(lesson.section_id)

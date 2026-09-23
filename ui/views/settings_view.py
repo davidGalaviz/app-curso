@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from config import config
 from database.connection import LocalConnection
 from services.progress_service import ProgressService
+from ui import study_mode
 from ui.theme import theme_manager
 from ui.theme.accents import ACCENT_PRESETS, lighten
 from ui.widgets.accent_swatch import AccentSwatchButton
@@ -79,6 +80,29 @@ class SettingsView(QWidget):
         theme_row.addStretch()
         layout.addLayout(theme_row)
 
+        # --- Modo de estudio ---
+        study_mode_heading = QLabel("Vista de estudio")
+        study_mode_heading.setObjectName("SectionHeading")
+        layout.addWidget(study_mode_heading)
+
+        study_mode_hint = QLabel("Cómo se muestran los cursos al estudiarlos. También se puede cambiar desde dentro del curso.")
+        study_mode_hint.setObjectName("CardSubtitle")
+        layout.addWidget(study_mode_hint)
+
+        study_mode_row = QHBoxLayout()
+        self._study_mode_radios: dict[str, QRadioButton] = {}
+        study_mode_group = QButtonGroup(self)
+        current_study_mode = study_mode.get_mode()
+        for mode in (study_mode.CARDS, study_mode.ARTICLE, study_mode.BLOCKS):
+            radio = QRadioButton(study_mode.MODE_LABELS[mode])
+            radio.setChecked(mode == current_study_mode)
+            radio.toggled.connect(lambda checked, m=mode: checked and self._set_study_mode(m))
+            study_mode_group.addButton(radio)
+            study_mode_row.addWidget(radio)
+            self._study_mode_radios[mode] = radio
+        study_mode_row.addStretch()
+        layout.addLayout(study_mode_row)
+
         # --- Color de acento ---
         accent_heading = QLabel("Color de acento")
         accent_heading.setObjectName("SectionHeading")
@@ -133,6 +157,10 @@ class SettingsView(QWidget):
         label = "oscuro" if theme == theme_manager.DARK else "claro"
         notify(f"Tema {label} activado", "success")
 
+    def _set_study_mode(self, mode: str) -> None:
+        study_mode.set_mode(mode)
+        notify(f"Vista de estudio: {study_mode.MODE_LABELS[mode].strip()}", "success")
+
     def _select_accent(self, hex_color: str) -> None:
         theme_manager.set_accent(hex_color)
         self._refresh_accent_selection(hex_color)
@@ -175,3 +203,9 @@ class SettingsView(QWidget):
         self.dark_radio.blockSignals(False)
         self.light_radio.blockSignals(False)
         self._refresh_accent_selection(theme_manager.get_current_accent())
+
+        current_study_mode = study_mode.get_mode()
+        for mode, radio in self._study_mode_radios.items():
+            radio.blockSignals(True)
+            radio.setChecked(mode == current_study_mode)
+            radio.blockSignals(False)

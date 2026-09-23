@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Optional
 
 
 from database.repositories.course_repository import CourseRepository
+from database.repositories.daily_activity_repository import DailyActivityRepository
 from database.repositories.lesson_repository import LessonRepository
 from database.repositories.progress_repository import ProgressRepository
 from database.repositories.quiz_repository import QuizRepository
@@ -36,6 +38,7 @@ class ProgressService:
         self.lesson_repo = LessonRepository()
         self.quiz_repo = QuizRepository()
         self.settings_repo = SettingsRepository()
+        self.daily_activity_repo = DailyActivityRepository()
 
     def mark_lesson_completed(self, course_id: str, lesson_id: str, completed: bool = True) -> None:
         record = self.progress_repo.get_for_item(course_id, lesson_id) or Progress(
@@ -57,6 +60,9 @@ class ProgressService:
         )
         record.time_spent_seconds += seconds
         self.progress_repo.upsert(record)
+
+        today_str = datetime.now(timezone.utc).date().isoformat()
+        self.daily_activity_repo.add_seconds(today_str, seconds)
 
     def record_quiz_attempt(
         self, course_id: str, quiz_id: str, score_percent: float, passed: bool

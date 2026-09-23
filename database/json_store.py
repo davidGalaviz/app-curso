@@ -282,3 +282,25 @@ class JsonStore:
         if name.startswith("_"):
             raise AttributeError(name)
         return self[name]
+
+
+# --- Helpers públicos de lectura/escritura JSON ---
+#
+# Reutilizan la misma serialización con soporte de `datetime` que usan
+# las colecciones internas. Pensados para otras partes de la app que
+# necesitan leer/escribir JSON "sueltos" fuera de una colección, como
+# el manifiesto de exportación/importación de cursos.
+
+
+def write_json_file(path: Path, data: Any) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    with open(tmp_path, "w", encoding="utf-8") as file:
+        json.dump(data, file, default=_json_default, ensure_ascii=False, indent=2)
+    tmp_path.replace(path)
+
+
+def read_json_file(path: Path) -> Any:
+    with open(path, "r", encoding="utf-8") as file:
+        return json.load(file, object_hook=_json_object_hook)

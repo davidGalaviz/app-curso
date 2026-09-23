@@ -17,23 +17,8 @@ from PySide6.QtWidgets import (
 from services.course_service import CourseService
 from services.progress_service import ProgressService
 from ui.widgets.course_card import CourseCard
+from ui.widgets.stat_card import StatCard
 from utils.helpers import apply_shadow, format_minutes_label
-
-
-class StatCard(QFrame):
-    def __init__(self, value: str, label: str, parent=None) -> None:
-        super().__init__(parent)
-        self.setObjectName("StatCard")
-        self.setMinimumHeight(90)
-        apply_shadow(self, blur_radius=14, y_offset=3)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 14, 18, 14)
-        value_label = QLabel(value)
-        value_label.setObjectName("StatValue")
-        text_label = QLabel(label)
-        text_label.setObjectName("StatLabel")
-        layout.addWidget(value_label)
-        layout.addWidget(text_label)
 
 
 class DashboardView(QWidget):

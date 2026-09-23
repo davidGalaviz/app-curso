@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any, Generic, Optional, TypeVar
 
 from database.connection import get_database
@@ -18,6 +19,8 @@ class BaseRepository(Generic[T]):
     """
 
     collection_name: str = ""
+    # Colecciones con papelera (Section/Lesson/Quiz) sobreescriben esto en True.
+    supports_trash: bool = False
 
     @property
     def collection(self) -> Collection:
@@ -30,8 +33,15 @@ class BaseRepository(Generic[T]):
         raise NotImplementedError
 
     def insert(self, model: T) -> str:
+        """
+        Inserta un documento nuevo. Si `model.id` ya trae un valor
+        (por ejemplo, al importar un curso exportado, donde los IDs se
+        recalculan de antemano para mantener las relaciones entre
+        curso/secciones/lecciones/quizzes), se respeta ese id en vez de
+        generar uno nuevo. Si `model.id` es None, el almacenamiento
+        genera uno automáticamente.
+        """
         document = self._to_document(model)
-        document.pop("_id", None)
         result = self.collection.insert_one(document)
         return result.inserted_id
 
@@ -48,8 +58,17 @@ class BaseRepository(Generic[T]):
         return result.modified_count > 0
 
     def delete(self, item_id: str) -> bool:
+        """Elimina el documento de forma permanente (sin pasar por la papelera)."""
         result = self.collection.delete_one({"_id": item_id})
         return result.deleted_count > 0
+
+    def soft_delete(self, item_id: str) -> bool:
+        """Mueve el documento a la papelera (marca `deleted_at`, no lo borra)."""
+        return self.update(item_id, {"deleted_at": datetime.now(timezone.utc)})
+
+    def restore(self, item_id: str) -> bool:
+        """Saca el documento de la papelera."""
+        return self.update(item_id, {"deleted_at": None})
 
     def find_by_id(self, item_id: str) -> Optional[T]:
         document = self.collection.find_one({"_id": item_id})
@@ -60,6 +79,12 @@ class BaseRepository(Generic[T]):
         if sort:
             cursor = cursor.sort(sort)
         return [self._to_model(doc) for doc in cursor]
+
+    def find_trashed(self, extra_query: Optional[dict[str, Any]] = None) -> list[T]:
+        query: dict[str, Any] = {"deleted_at": {"$ne": None}}
+        if extra_query:
+            query.update(extra_query)
+        return self.find_many(query, sort=[("deleted_at", -1)])
 
     def count(self, query: dict[str, Any]) -> int:
         return self.collection.count_documents(query)

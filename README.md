@@ -1,27 +1,17 @@
-# Personal LMS
+# Personal LMS · Web
 
-Plataforma personal de cursos (LMS) para escritorio, construida con **Python 3.11+**
-y **PySide6** (Qt). Permite crear, organizar y consumir cursos propios con una
-estructura jerárquica ilimitada de secciones, lecciones basadas en bloques y un
-sistema de quizzes con varios tipos de pregunta.
-
-Los datos se guardan **localmente en archivos JSON** — no requiere ningún
-servidor de base de datos externo. Ver [Almacenamiento](#almacenamiento-json-local)
-más abajo.
-
-## Principio central: nunca se copian archivos
-
-Cuando agregas un video, PDF, imagen o archivo adjunto, la aplicación **solo guarda
-la ruta absoluta y el nombre del archivo**. Nunca copia, mueve ni duplica el
-contenido multimedia: todo sigue apuntando a los archivos originales en tu
-computadora. Si mueves o borras el archivo original, la app te avisará que la
-ruta ya no es válida en vez de fallar en silencio.
+Versión web de Personal LMS — **ya no usa PySide6**. Es una app de escritorio
+disfrazada de app web: un servidor local (FastAPI) corre en tu propia
+computadora y una interfaz de navegador (HTML/CSS/JS puro, sin frameworks ni
+paso de compilación) se conecta a él. Como el servidor corre en tu máquina,
+sigue teniendo acceso directo a tu sistema de archivos — por eso puede seguir
+cumpliendo el principio central de la app: **nunca copiar** videos/PDFs/
+imágenes, solo referenciar su ruta absoluta.
 
 ## Requisitos
 
-- Python 3.11 o superior
-- Dependencias listadas en `requirements.txt` (solo PySide6 y Pygments — sin
-  base de datos externa)
+- Python 3.11+
+- Un navegador moderno (Chrome, Edge, Firefox, Safari)
 
 ## Instalación
 
@@ -37,183 +27,94 @@ pip install -r requirements.txt
 python main.py
 ```
 
-## Almacenamiento (JSON local)
+Luego abre **http://127.0.0.1:8000** en el navegador. El servidor debe seguir
+corriendo mientras uses la app (es tu "backend" local, como antes lo era el
+proceso de PySide6).
 
-No hay que instalar ni levantar nada aparte: al iniciar, la app crea una
-carpeta `data/` junto al código (o donde indique `LMS_DATA_DIR`) con un
-archivo `.json` por colección:
-
-```
-data/
-├── courses.json
-├── sections.json
-├── lessons.json
-├── quizzes.json
-├── progress.json
-└── settings.json
-```
-
-Cada archivo es una lista de objetos JSON legible y editable a mano si
-alguna vez lo necesitas. Para guardar los datos en otra ubicación (por
-ejemplo, una carpeta sincronizada con la nube), define la variable de
-entorno `LMS_DATA_DIR` antes de ejecutar:
-
-```bash
-# Linux / macOS
-export LMS_DATA_DIR="/ruta/a/mis/datos"
-
-# Windows (PowerShell)
-$env:LMS_DATA_DIR="C:\Users\tu_usuario\Documents\PersonalLMS"
-```
-
-**Respaldo:** como todo vive en archivos de texto plano, hacer una copia de
-seguridad es tan simple como copiar la carpeta `data/` completa.
-
-### Cómo funciona por dentro
-
-`database/json_store.py` implementa un motor mínimo que imita el subconjunto
-de la API de `pymongo.Collection` que usa el resto de la app (`find_one`,
-`find().sort().limit()`, `insert_one`, `update_one` con `$set` y `upsert`,
-`replace_one`, `delete_one`, `delete_many`, `count_documents`). Cada colección
-se carga completa en memoria al iniciar y se reescribe en disco (con
-escritura atómica: archivo temporal + reemplazo) después de cada operación
-que la modifica. Esto es deliberadamente simple: pensado para el volumen de
-datos de una app de escritorio de un solo usuario, no para concurrencia ni
-bases de datos masivas.
-
-Los identificadores (`_id`) ahora son strings (`uuid4().hex`) en vez de
-`ObjectId` de MongoDB, pero se comportan igual en el resto del código.
-
-## Estructura del proyecto
+## Arquitectura
 
 ```
-lms_app/
-├── main.py                     Punto de entrada
-├── config.py                   Configuración centralizada (ruta de datos, UI)
+lms_web/
+├── main.py                 Arranca FastAPI + sirve el frontend estático
+├── config.py                Configuración (ruta de datos JSON)
 ├── requirements.txt
 │
-├── models/                     Entidades del dominio (dataclasses)
-│   ├── course.py                Course, CourseLevel, CourseStatus
-│   ├── section.py                Section (nodo del árbol jerárquico)
-│   ├── lesson.py                  Lesson, ContentBlock, BlockType
-│   ├── quiz.py                     Quiz, Question, QuestionType, QuizSettings
-│   └── progress.py                  Progress, ItemType
+├── models/                 SIN CAMBIOS respecto a la versión de escritorio
+├── database/                (dataclasses + almacenamiento JSON local)
+├── services/                 (lógica de negocio: cursos, progreso, quizzes,
+│                               estadísticas, papelera, export/import)
+├── theme/
+│   └── accents.py            Paleta de colores de acento (portado de ui/theme)
 │
-├── database/
-│   ├── json_store.py            Motor de almacenamiento JSON (Collection, Cursor, JsonStore)
-│   ├── connection.py            Conexión singleton (LocalConnection) al almacenamiento
-│   └── repositories/            Capa de acceso a datos (un repo por colección)
-│       ├── base_repository.py    CRUD genérico reutilizable
-│       ├── course_repository.py
-│       ├── section_repository.py
-│       ├── lesson_repository.py
-│       ├── quiz_repository.py
-│       ├── progress_repository.py
-│       └── settings_repository.py
+├── api/                     Backend HTTP (FastAPI), un router por dominio
+│   ├── courses.py            CRUD de cursos + exportar
+│   ├── sections.py            CRUD de secciones + papelera + exportar
+│   ├── lessons.py              CRUD de lecciones (con bloques) + exportar
+│   ├── quizzes.py               CRUD de quizzes (con preguntas)
+│   ├── progress.py               Completar lecciones, posición de video,
+│   │                               tiempo estudiado, calificar quizzes, dashboard
+│   ├── settings.py                Tema, acento, modo de estudio, meta diaria
+│   ├── stats.py                    Estadísticas agregadas
+│   ├── trash.py                     Papelera
+│   ├── files.py                      Navegar carpetas + streaming/descarga
+│   ├── import_router.py               Importar paquetes de curso
+│   └── serializers.py                  dataclasses -> JSON
 │
-├── services/                   Lógica de negocio (independiente de la UI)
-│   ├── course_service.py        Árbol jerárquico, CRUD de estructura, progreso agregado
-│   ├── progress_service.py       Tiempo estudiado, meta diaria, "continuar donde me quedé"
-│   ├── quiz_service.py            Calificación de quizzes por tipo de pregunta
-│   └── media_service.py            Validación de rutas, apertura de adjuntos (nunca copia)
-│
-├── ui/
-│   ├── theme/
-│   │   ├── colors.py             Paleta de colores centralizada
-│   │   ├── theme_manager.py       Aplica y persiste el tema oscuro/claro elegido
-│   │   ├── dark_theme.qss         Hoja de estilos oscura (Notion/Linear/Discord-like)
-│   │   └── light_theme.qss        Hoja de estilos clara
-│   ├── widgets/                 Componentes reutilizables
-│   │   ├── sidebar.py
-│   │   ├── course_card.py
-│   │   ├── tree_explorer.py       Árbol jerárquico ilimitado (modo creador)
-│   │   ├── block_widgets.py        Bloques del editor de lecciones (drag & drop)
-│   │   ├── video_player_widget.py   Reproductor de video (ruta original, pantalla completa real)
-│   │   ├── pdf_viewer_widget.py      Visor de PDF integrado
-│   │   ├── quiz_widgets.py            Widgets de respuesta por tipo de pregunta
-│   │   └── toast.py                    Notificaciones flotantes de feedback
-│   ├── views/                   Pantallas principales
-│   │   ├── dashboard_view.py
-│   │   ├── library_view.py
-│   │   ├── course_editor_view.py   Modo Creador (árbol + editores)
-│   │   ├── lesson_editor_view.py
-│   │   ├── quiz_editor_view.py
-│   │   ├── player_view.py           Modo Estudiante (consumo + quizzes)
-│   │   └── settings_view.py
-│   └── windows/
-│       └── main_window.py       Ventana principal: sidebar + navegación
-│
-└── utils/
-    └── helpers.py               Sombras, formateo de tiempo, truncado de texto
+└── static/                  Frontend (HTML/CSS/JS vanilla, sin build step)
+    ├── index.html
+    ├── css/style.css          Variables CSS = el mismo sistema de temas Qt
+    └── js/
+        ├── main.js             Shell de la app: sidebar + enrutador de vistas
+        ├── api.js               Cliente HTTP (fetch) de toda la API
+        ├── theme.js, dom.js, toast.js, modal.js, fileBrowser.js
+        ├── views/                Una vista por sección de la app
+        └── components/            Piezas reutilizables (árbol, editor de
+                                     bloques/preguntas, tarjetas, export/import)
 ```
 
-## Colecciones (archivos JSON)
+**Lo que NO cambió**: `models/`, `database/` y `services/` son exactamente
+los mismos que en la versión de escritorio — ya estaban completamente
+desacoplados de PySide6, así que la migración fue "solo" construirles una
+nueva capa de presentación (API HTTP + navegador) en vez de widgets de Qt.
 
-| Colección  | Propósito                                                        |
-|------------|-------------------------------------------------------------------|
-| `courses`  | Metadatos de cada curso (título, categoría, nivel, progreso, etc.) |
-| `sections` | Nodos del árbol jerárquico (`course_id`, `parent_id`, `order`)     |
-| `lessons`  | Lecciones con su lista de bloques de contenido                    |
-| `quizzes`  | Quizzes con preguntas y configuración                             |
-| `progress` | Avance por item (lección/quiz): completado, posición, intentos    |
-| `settings` | Preferencias clave/valor (meta diaria de estudio, tema visual)    |
+## Cómo se resolvieron las particularidades de PySide6
 
-Las lecciones y quizzes cuelgan de una sección vía `section_id`, lo que
-permite intercalarlos libremente dentro de cualquier nodo del árbol.
+- **Nunca copiar archivos**: en vez de un `<input type="file">` de HTML (que
+  subiría una copia del archivo al servidor), hay un explorador de archivos
+  propio (`GET /api/files/browse`) que navega el sistema de archivos real del
+  servidor y solo transmite la ruta elegida.
+- **Reproducción de video/PDF**: se sirven con `GET /api/files/stream`
+  (soporta `Range` para que el `<video>` de HTML pueda buscar/saltar), leyendo
+  directamente desde la ruta original — nunca se copia el archivo.
+- **Pantalla completa y atajos de teclado del video**: se usa el `<video>`
+  nativo de HTML5 con sus controles y su fullscreen nativo del navegador
+  (soluciona de raíz el bug de pantalla completa que tenía la versión de
+  escritorio), más un pequeño listener de teclado para espacio/flechas/M/F.
+- **Temas y color de acento**: el sistema de tokens `{{ACCENT}}` de las hojas
+  de estilo Qt se migró directamente a variables CSS (`--accent`,
+  `--accent-rgb`, etc.), aplicadas con JS al elegir un color.
+- **Exportar/importar, papelera, estadísticas**: sin cambios de lógica —
+  son los mismos servicios de Python, solo expuestos por endpoints HTTP.
 
-## Novedades recientes
+## Simplificaciones respecto a la versión de escritorio
 
-- **Migración de MongoDB a JSON local**: ya no se requiere ningún servidor de
-  base de datos; todo se guarda en archivos `.json` junto al código (o donde
-  indique `LMS_DATA_DIR`). Ver [Almacenamiento](#almacenamiento-json-local).
-- **Video: pantalla completa reparada** — los controles (velocidad, tiempo,
-  botones) ya se ven correctamente en pantalla completa; antes se volvían
-  invisibles porque el contenedor tenía su propia hoja de estilos que opacaba
-  el tema de la app. Ahora el fondo negro se pinta con `QPalette`, sin afectar
-  el estilo de los controles.
-- **Video: progreso siempre actualizado** — la barra de progreso, el tiempo y
-  el ícono de play/pausa ahora se sincronizan con un temporizador de respaldo
-  que corre siempre (no solo cuando llega la señal de Qt), tanto en pantalla
-  completa como en modo normal.
-- **Video: sin autoplay** — al entrar a una lección, los videos quedan
-  pausados hasta que el usuario le dé play.
-- **PDF con encabezado y descarga**: cada bloque de PDF ahora muestra un
-  encabezado con ícono, nombre del archivo y un botón "Descargar" (guarda una
-  copia donde el usuario elija, sin tocar el archivo original), con el visor
-  debajo.
-- **Altura configurable del bloque de texto**: en el editor de lecciones,
-  cada bloque de texto enriquecido tiene un control para elegir su alto en
-  píxeles, en vez de quedar forzado a una caja pequeña con scroll.
-- **Lecciones: se puede desmarcar "completada"**: el botón alterna entre
-  marcar y desmarcar, reflejando siempre el estado real guardado.
-- **Múltiples colores de acento**: en Configuración, además de elegir tema
-  oscuro/claro, se puede elegir entre 16 colores de acento predefinidos (o uno
-  personalizado con selector de color), que se aplican a botones, barras de
-  progreso y resaltados en toda la app.
-- **Notificaciones (toasts)**: feedback visual no intrusivo (verde = éxito,
-  rojo = error, ámbar = advertencia) tras guardar, crear, renombrar, duplicar,
-  eliminar o completar contenido.
-- **Hover más visible**: cursor de mano y bordes/color de acento marcados en
-  botones, ítems de árbol, checkboxes y radios.
+- **Progreso de exportación/importación**: en la versión web la petición
+  HTTP se queda esperando hasta que termina (con un modal "Exportando…"),
+  en vez de la barra de progreso en tiempo real con hilos que tenía la
+  versión de escritorio. Para cursos con muchos archivos grandes puede
+  tardar un poco con la pestaña "ocupada" en ese modal.
+- **Reordenar arrastrando (drag & drop)** en el árbol del Modo Creador no
+  está implementado en esta versión (sí existe el endpoint
+  `POST /api/sections/reorder` para agregarlo después); por ahora el orden
+  se controla creando/moviendo elementos uno por uno.
 
-## Estado actual y próximos pasos sugeridos
+## Probado en este entorno
 
-Este proyecto entrega una base completa y funcional: arquitectura en capas,
-modelos tipados, árbol jerárquico sin límite de profundidad, editor de bloques
-con 9 tipos de contenido, sistema de quizzes con 6 tipos de pregunta,
-reproducción de video/PDF/imagen desde rutas externas, seguimiento de
-progreso y un dashboard funcional — todo con almacenamiento local en JSON y
-temas oscuro/claro.
-
-La capa de datos y lógica de negocio (`database/`, `services/`, `models/`) se
-probó de forma aislada en este entorno (sin PySide6 instalado) con un script
-de integración: creación de curso, árbol jerárquico multinivel, edición de
-bloques, calificación de quiz, progreso agregado y borrado en cascada — todo
-funcionó correctamente sobre el nuevo almacenamiento JSON.
-
-Ideas para seguir puliendo según tu uso real:
-- Miniaturas automáticas de video (requeriría un backend de extracción de frames).
-- Editor de texto enriquecido más avanzado (actualmente usa el `QTextEdit` nativo de Qt).
-- Exportar/importar la carpeta `data/` completa desde la UI (hoy es manual).
-- Atajos de teclado para el reproductor (espacio para pausar, flechas para saltar).
-- Animaciones de transición entre vistas si buscas un pulido visual adicional.
+Sin navegador disponible aquí para una prueba visual completa, pero sí se
+validó exhaustivamente el backend real (arrancando el servidor y llamando
+la API por HTTP): crear/editar cursos con estructura anidada, bloques de
+lección de todos los tipos, quizzes con calificación, progreso y dashboard,
+papelera con cascada, estadísticas, exportar/importar (curso completo y
+parcial) incluyendo streaming de video con `Range` requests reales. Se
+recomienda probar la interfaz en un navegador real y avisar si algo no se
+ve como se espera.

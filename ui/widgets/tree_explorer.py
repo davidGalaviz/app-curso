@@ -34,6 +34,7 @@ class CourseTreeExplorer(QTreeWidget):
     duplicate_requested = Signal(str, object)  # node_type, item_id
     delete_requested = Signal(str, object)  # node_type, item_id
     reorder_requested = Signal(list)  # lista de (node_type, item_id, new_order, new_parent_id)
+    export_node_requested = Signal(str, object)  # node_type ("section"|"lesson"), item_id
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -115,8 +116,18 @@ class CourseTreeExplorer(QTreeWidget):
             if self._clipboard:
                 menu.addAction("📌 Pegar dentro", lambda: self._paste_into(item_id))
             menu.addSeparator()
+            menu.addAction("⬇ Exportar esta sección…", lambda: self.export_node_requested.emit("section", item_id))
+            menu.addSeparator()
             menu.addAction("🗑️ Eliminar", lambda: self.delete_requested.emit(node_type, item_id))
-        elif node_type in ("lesson", "quiz"):
+        elif node_type == "lesson":
+            menu.addAction("✏️ Renombrar", lambda: self._request_rename(item))
+            menu.addAction("📑 Duplicar", lambda: self.duplicate_requested.emit(node_type, item_id))
+            menu.addAction("📋 Copiar", lambda: self._copy(node_type, item_id))
+            menu.addSeparator()
+            menu.addAction("⬇ Exportar esta lección…", lambda: self.export_node_requested.emit("lesson", item_id))
+            menu.addSeparator()
+            menu.addAction("🗑️ Eliminar", lambda: self.delete_requested.emit(node_type, item_id))
+        elif node_type == "quiz":
             menu.addAction("✏️ Renombrar", lambda: self._request_rename(item))
             menu.addAction("📑 Duplicar", lambda: self.duplicate_requested.emit(node_type, item_id))
             menu.addAction("📋 Copiar", lambda: self._copy(node_type, item_id))

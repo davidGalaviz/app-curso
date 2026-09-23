@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from models.course import Course, CourseLevel
 from services.course_service import CourseService
+from ui.dialogs.export_import import export_course_dialog, export_node_dialog
 from ui.views.lesson_editor_view import LessonEditorView
 from ui.views.quiz_editor_view import QuizEditorView
 from ui.widgets.toast import notify
@@ -143,6 +144,10 @@ class CourseEditorView(QWidget):
         info_button.clicked.connect(lambda: self.stack.setCurrentWidget(self.info_panel))
         left_layout.addWidget(info_button)
 
+        export_button = QPushButton("⬇  Exportar este curso")
+        export_button.clicked.connect(self._export_current_course)
+        left_layout.addWidget(export_button)
+
         self.tree = CourseTreeExplorer()
         left_layout.addWidget(self.tree, 1)
 
@@ -174,6 +179,7 @@ class CourseEditorView(QWidget):
         self.tree.duplicate_requested.connect(self._duplicate_node)
         self.tree.delete_requested.connect(self._delete_node)
         self.tree.reorder_requested.connect(self._reorder_nodes)
+        self.tree.export_node_requested.connect(self._export_node)
 
     # --- Carga de curso ---
 
@@ -268,16 +274,16 @@ class CourseEditorView(QWidget):
 
     def _delete_node(self, node_type: str, item_id: str) -> None:
         confirm = QMessageBox.question(
-            self, "Confirmar eliminación", "Esta acción no se puede deshacer. ¿Continuar?"
+            self, "Mover a la papelera", "Se moverá a la papelera y podrás restaurarlo después. ¿Continuar?"
         )
         if confirm != QMessageBox.Yes:
             return
         if node_type == "section" and self.current_course:
-            self.course_service.delete_section(self.current_course.id, item_id)
+            self.course_service.soft_delete_section(self.current_course.id, item_id)
         else:
-            self._repo_for(node_type).delete(item_id)
+            self._repo_for(node_type).soft_delete(item_id)
         self._refresh_tree()
-        notify("Elemento eliminado", "info")
+        notify("Movido a la papelera", "info")
 
     def _reorder_nodes(self, updates: list[tuple]) -> None:
         for node_type, item_id, new_order, new_parent_id in updates:
@@ -299,3 +305,19 @@ class CourseEditorView(QWidget):
         self.course_service.update_course(course)
         self.course_title_label.setText(course.title)
         notify("Información del curso guardada", "success")
+
+    # --- Exportar ---
+
+    def _export_current_course(self) -> None:
+        if self.current_course is not None:
+            export_course_dialog(self, self.current_course)
+
+    def _export_node(self, node_type: str, item_id: str) -> None:
+        if node_type == "section":
+            section = self.course_service.section_repo.find_by_id(item_id)
+            if section:
+                export_node_dialog(self, "section", item_id, section.title)
+        elif node_type == "lesson":
+            lesson = self.course_service.lesson_repo.find_by_id(item_id)
+            if lesson:
+                export_node_dialog(self, "lesson", item_id, lesson.title)

@@ -74,6 +74,7 @@ class Lesson:
     id: Optional[str] = None
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    deleted_at: Optional[datetime] = None
 
     def to_dict(self) -> dict[str, Any]:
         data = {
@@ -85,6 +86,7 @@ class Lesson:
             "order": self.order,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
+            "deleted_at": self.deleted_at,
         }
         if self.id is not None:
             data["_id"] = self.id
@@ -102,4 +104,5 @@ class Lesson:
             order=data.get("order", 0),
             created_at=data.get("created_at", datetime.now(timezone.utc)),
             updated_at=data.get("updated_at", datetime.now(timezone.utc)),
+            deleted_at=data.get("deleted_at"),
         )

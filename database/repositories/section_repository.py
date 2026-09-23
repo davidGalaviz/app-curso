@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-
 from database.repositories.base_repository import BaseRepository
 from models.section import Section
 
 
 class SectionRepository(BaseRepository[Section]):
     collection_name = "sections"
+    supports_trash = True
 
     def _to_model(self, document: dict[str, Any]) -> Section:
         return Section.from_dict(document)
@@ -18,19 +18,24 @@ class SectionRepository(BaseRepository[Section]):
 
     def get_children(self, course_id: str, parent_id: Optional[str]) -> list[Section]:
         return self.find_many(
-            {"course_id": course_id, "parent_id": parent_id},
+            {"course_id": course_id, "parent_id": parent_id, "deleted_at": None},
             sort=[("order", 1)],
         )
 
     def get_all_for_course(self, course_id: str) -> list[Section]:
+        return self.find_many({"course_id": course_id, "deleted_at": None}, sort=[("order", 1)])
+
+    def get_all_for_course_any(self, course_id: str) -> list[Section]:
+        """Igual que `get_all_for_course` pero incluye las que están en la papelera (para purgar en cascada)."""
         return self.find_many({"course_id": course_id}, sort=[("order", 1)])
 
-    def get_descendant_ids(self, course_id: str, root_id: str) -> list[str]:
+    def get_descendant_ids(self, course_id: str, root_id: str, include_deleted: bool = False) -> list[str]:
         """
         Devuelve recursivamente los ids de todas las subsecciones de
-        `root_id`, sin límite de profundidad (útil para borrar en cascada).
+        `root_id`, sin límite de profundidad (útil para mover a la
+        papelera o purgar en cascada).
         """
-        all_sections = self.get_all_for_course(course_id)
+        all_sections = self.get_all_for_course_any(course_id) if include_deleted else self.get_all_for_course(course_id)
         by_parent: dict[Optional[str], list[Section]] = {}
         for section in all_sections:
             by_parent.setdefault(section.parent_id, []).append(section)

@@ -475,3 +475,55 @@ QLabel#CourseCover {
     color: #6b7182;
     font-size: 28px;
 }
+
+/* ---------- Sidebar de estudio (Modo Estudiante) ---------- */
+
+QTreeWidget#StudySidebarTree {
+    background-color: #161922;
+    border: 1px solid #2a2f3d;
+    border-radius: 10px;
+    padding: 6px 2px;
+}
+
+QTreeWidget#StudySidebarTree::item {
+    padding: 7px 8px;
+    border-radius: 4px;
+    color: #c7cbd6;
+}
+
+QTreeWidget#StudySidebarTree::item:has-children {
+    color: #e6e8ef;
+}
+
+QTreeWidget#StudySidebarTree::item:hover {
+    background-color: #232733;
+}
+
+QTreeWidget#StudySidebarTree::item:selected {
+    background-color: {{ACCENT}};
+    color: #ffffff;
+}
+
+/* ---------- Selector de modo de estudio (control segmentado) ---------- */
+
+QPushButton#SegmentedButton {
+    background-color: transparent;
+    border: 1px solid #2a2f3d;
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #9298a9;
+}
+
+QPushButton#SegmentedButton:hover {
+    background-color: #232733;
+    color: #e6e8ef;
+}
+
+QPushButton#SegmentedButton:checked {
+    background-color: {{ACCENT}};
+    border: 1px solid {{ACCENT}};
+    color: #ffffff;
+    font-weight: 600;
+}

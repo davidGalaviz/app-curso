@@ -20,6 +20,8 @@ from ui.views.library_view import LibraryView
 from ui.views.player_view import PlayerView
 from ui.theme import theme_manager
 from ui.views.settings_view import SettingsView
+from ui.views.stats_view import StatsView
+from ui.views.trash_view import TrashView
 from ui.widgets.sidebar import Sidebar
 from ui.widgets.toast import notify
 
@@ -67,6 +69,8 @@ class MainWindow(QMainWindow):
         self.library_view = LibraryView()
         self.course_editor_view = CourseEditorView()
         self.player_view = PlayerView()
+        self.stats_view = StatsView()
+        self.trash_view = TrashView()
         self.settings_view = SettingsView()
 
         for view in (
@@ -74,6 +78,8 @@ class MainWindow(QMainWindow):
             self.library_view,
             self.course_editor_view,
             self.player_view,
+            self.stats_view,
+            self.trash_view,
             self.settings_view,
         ):
             self.stack.addWidget(view)
@@ -128,6 +134,8 @@ class MainWindow(QMainWindow):
         "library": "Biblioteca",
         "creator": "Modo Creador",
         "player": "Reproductor",
+        "stats": "Estadísticas",
+        "trash": "Papelera",
         "settings": "Configuración",
     }
 
@@ -137,6 +145,8 @@ class MainWindow(QMainWindow):
             "library": self.library_view,
             "creator": self.course_editor_view,
             "player": self.player_view,
+            "stats": self.stats_view,
+            "trash": self.trash_view,
             "settings": self.settings_view,
         }
         widget = view_map.get(key)
@@ -146,6 +156,10 @@ class MainWindow(QMainWindow):
             self.dashboard_view.refresh()
         if key == "library":
             self.library_view.refresh()
+        if key == "stats":
+            self.stats_view.refresh()
+        if key == "trash":
+            self.trash_view.refresh()
         self.stack.setCurrentWidget(widget)
         self.top_bar_title.setText(self.VIEW_TITLES.get(key, ""))
         self.sidebar.set_active(key)

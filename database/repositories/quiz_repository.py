@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from typing import Any
 
-
 from database.repositories.base_repository import BaseRepository
 from models.quiz import Quiz
 
 
 class QuizRepository(BaseRepository[Quiz]):
     collection_name = "quizzes"
+    supports_trash = True
 
     def _to_model(self, document: dict[str, Any]) -> Quiz:
         return Quiz.from_dict(document)
@@ -17,13 +17,23 @@ class QuizRepository(BaseRepository[Quiz]):
         return model.to_dict()
 
     def get_by_section(self, section_id: str) -> list[Quiz]:
-        return self.find_many({"section_id": section_id}, sort=[("order", 1)])
+        return self.find_many({"section_id": section_id, "deleted_at": None}, sort=[("order", 1)])
 
     def get_by_course(self, course_id: str) -> list[Quiz]:
+        return self.find_many({"course_id": course_id, "deleted_at": None}, sort=[("order", 1)])
+
+    def get_by_course_any(self, course_id: str) -> list[Quiz]:
+        """Incluye las que están en la papelera (para purgar en cascada)."""
         return self.find_many({"course_id": course_id}, sort=[("order", 1)])
 
     def delete_by_section_ids(self, section_ids: list[str]) -> None:
+        """Borrado permanente (usado al eliminar un curso completo, o al purgar la papelera)."""
         self.collection.delete_many({"section_id": {"$in": section_ids}})
+
+    def soft_delete_by_section_ids(self, section_ids: list[str]) -> None:
+        """Mueve a la papelera todos los quizzes de las secciones dadas (borrado en cascada)."""
+        for quiz in self.find_many({"section_id": {"$in": section_ids}, "deleted_at": None}):
+            self.soft_delete(quiz.id)
 
     def next_order(self, section_id: str) -> int:
         siblings = self.get_by_section(section_id)

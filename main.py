@@ -1,56 +1,52 @@
 """
-Punto de entrada de Personal LMS.
+Personal LMS -- versión web.
 
 Ejecutar con:  python main.py
+Luego abrir:   http://127.0.0.1:8000
 
-Los datos se guardan localmente como archivos JSON en `config.DATA_DIR`
-(por defecto, una carpeta `data/` junto al código; configurable con la
-variable de entorno LMS_DATA_DIR). No se requiere ningún servidor de
-base de datos externo.
+Esta es una app de escritorio disfrazada de app web: el servidor corre
+en la propia computadora del usuario (no en la nube), así que sigue
+teniendo acceso directo al sistema de archivos real -- por eso puede
+seguir cumpliendo el principio de "nunca copiar videos/PDFs, solo
+referenciar su ruta". Los datos se guardan igual que antes, en
+archivos JSON locales (ver `config.py`).
 """
 
 from __future__ import annotations
 
-import sys
+from pathlib import Path
 
-from PySide6.QtWidgets import QApplication, QMessageBox
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
+from api import courses, files, import_router, lessons, progress, quizzes, sections, settings, stats, trash
 from config import config
-from database.connection import LocalConnection, StorageConnectionError
+
+BASE_DIR = Path(__file__).resolve().parent
+
+app = FastAPI(title=config.APP_NAME)
+
+app.include_router(courses.router)
+app.include_router(sections.router)
+app.include_router(lessons.router)
+app.include_router(quizzes.router)
+app.include_router(progress.router)
+app.include_router(settings.router)
+app.include_router(stats.router)
+app.include_router(trash.router)
+app.include_router(files.router)
+app.include_router(import_router.router)
+
+app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
 
 
-def main() -> int:
-    app = QApplication(sys.argv)
-    app.setApplicationName(config.APP_NAME)
-    app.setOrganizationName(config.APP_ORG)
-
-    try:
-        LocalConnection.instance().connect()
-    except StorageConnectionError as exc:
-        QMessageBox.critical(
-            None,
-            "No se pudo inicializar el almacenamiento local",
-            f"{exc}\n\nVerifica que la aplicación tenga permisos de escritura en "
-            f"'{config.DATA_DIR}', o define la variable de entorno LMS_DATA_DIR "
-            f"apuntando a otra carpeta.",
-        )
-        return 1
-
-    # El gestor de tema lee el tema y el color de acento guardados
-    # (o usa los valores por defecto) y aplica el QSS ya con los
-    # tokens {{ACCENT}} / {{ACCENT_HOVER}} / {{ACCENT_RGB}} sustituidos.
-    from ui.theme import theme_manager
-
-    theme_manager.apply_theme(theme_manager.get_current_theme())
-
-    # Import diferido: la ventana principal depende de módulos que a su
-    # vez asumen que el almacenamiento local ya está inicializado.
-    from ui.windows.main_window import MainWindow
-
-    window = MainWindow()
-    window.show()
-    return app.exec()
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(str(BASE_DIR / "static" / "index.html"))
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8000)

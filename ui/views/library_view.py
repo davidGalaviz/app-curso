@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from services.course_service import CourseService
+from ui.dialogs.export_import import export_course_dialog, import_course_dialog
 from ui.widgets.course_card import CourseCard
 
 
@@ -38,6 +39,10 @@ class LibraryView(QWidget):
         title.setObjectName("TopBarTitle")
         header.addWidget(title)
         header.addStretch()
+
+        import_button = QPushButton("⬆  Importar curso")
+        import_button.clicked.connect(self._import_course)
+        header.addWidget(import_button)
 
         new_course_button = QPushButton("＋ Nuevo curso")
         new_course_button.setObjectName("PrimaryButton")
@@ -122,4 +127,10 @@ class LibraryView(QWidget):
         for index, course in enumerate(courses):
             card = CourseCard(course)
             card.clicked.connect(self.course_opened.emit)
+            card.export_requested.connect(lambda c: export_course_dialog(self, c))
             self.grid.addWidget(card, index // columns, index % columns)
+
+    def _import_course(self) -> None:
+        imported_course = import_course_dialog(self)
+        if imported_course is not None:
+            self.refresh()

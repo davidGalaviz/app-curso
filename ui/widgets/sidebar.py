@@ -18,6 +18,8 @@ class Sidebar(QFrame):
         ("dashboard", "🏠  Inicio"),
         ("library", "📚  Biblioteca"),
         ("creator", "🛠️  Crear curso"),
+        ("stats", "📊  Estadísticas"),
+        ("trash", "🗑️  Papelera"),
         ("settings", "⚙️  Configuración"),
     ]
 

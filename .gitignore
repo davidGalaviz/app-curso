@@ -2,7 +2,5 @@ __pycache__/
 *.pyc
 .venv/
 venv/
-.env
-*.egg-info/
 data/
 *.json.tmp
